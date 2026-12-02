@@ -2,11 +2,14 @@
 
 part of 'api_rest_client.dart';
 
+// dart format off
+
 // **************************************************************************
 // RetrofitGenerator
 // **************************************************************************
 
-// ignore_for_file: unnecessary_brace_in_string_interps,no_leading_underscores_for_local_identifiers,unused_element,unnecessary_string_interpolations
+// ignore_for_file: type=lint
+// ignore_for_file: unnecessary_brace_in_string_interps,no_leading_underscores_for_local_identifiers,unused_element,unnecessary_string_interpolations,unused_element_parameter,avoid_unused_constructor_parameters,unreachable_from_main,avoid_redundant_argument_values
 
 class _ApiRestClient implements ApiRestClient {
   _ApiRestClient(this._dio, {this.baseUrl, this.errorLogger}) {
@@ -41,7 +44,7 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = AuthResponse.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -79,7 +82,7 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = LoginRsp.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -107,7 +110,7 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = GetLibraryRsp.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -175,7 +178,62 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = GetAllTripPlansAndTripsRsp.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<FileUploadRsp> saveUploadedFile(
+    File formFile,
+    int bFileType,
+    String suidLineItem,
+    String suidProcessStep,
+    String suidSession,
+    String sTag,
+    String sTimeZone,
+  ) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = FormData();
+    _data.files.add(
+      MapEntry(
+        'formFiles',
+        MultipartFile.fromFileSync(
+          formFile.path,
+          filename: formFile.path.split(Platform.pathSeparator).last,
+        ),
+      ),
+    );
+    _data.fields.add(MapEntry('bFileType', bFileType.toString()));
+    _data.fields.add(MapEntry('suidLineItem', suidLineItem));
+    _data.fields.add(MapEntry('suidProcessStep', suidProcessStep));
+    _data.fields.add(MapEntry('suidSession', suidSession));
+    _data.fields.add(MapEntry('sTag', sTag));
+    _data.fields.add(MapEntry('sTimeZone', sTimeZone));
+    final _options = _setStreamType<FileUploadRsp>(
+      Options(
+            method: 'POST',
+            headers: _headers,
+            extra: _extra,
+            contentType: 'multipart/form-data',
+          )
+          .compose(
+            _dio.options,
+            '/gl/api/FileUpload/Save',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late FileUploadRsp _value;
+    try {
+      _value = FileUploadRsp.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -205,7 +263,7 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = UpdateTripAndSupplierPickupRsp.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -235,7 +293,68 @@ class _ApiRestClient implements ApiRestClient {
     try {
       _value = GetTripSupplierDetailsRsp.fromJson(_result.data!);
     } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options);
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<AddOrUpdateSupplierDocumentMappingRsp>
+  addOrUpdateSupplierDocumentMapping(
+    AddOrUpdateSupplierDocumentMappingReq request,
+  ) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(request.toJson());
+    final _options = _setStreamType<AddOrUpdateSupplierDocumentMappingRsp>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/gl/api/Document/AddOrUpdateTripSupplierDocumentMapping',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late AddOrUpdateSupplierDocumentMappingRsp _value;
+    try {
+      _value = AddOrUpdateSupplierDocumentMappingRsp.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<GetAllDocumentTypesRsp> getAllDocumentTypes(
+    GetAllDocumentTypesReq request,
+  ) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(request.toJson());
+    final _options = _setStreamType<GetAllDocumentTypesRsp>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/gl/api/Document/GetAllDocumentTypes',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late GetAllDocumentTypesRsp _value;
+    try {
+      _value = GetAllDocumentTypesRsp.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
     }
     return _value;
@@ -268,3 +387,5 @@ class _ApiRestClient implements ApiRestClient {
     return Uri.parse(dioBaseUrl).resolveUri(url).toString();
   }
 }
+
+// dart format on

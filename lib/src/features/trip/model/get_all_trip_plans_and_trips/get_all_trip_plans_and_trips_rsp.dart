@@ -150,7 +150,7 @@ class Trip {
 
   // Vehicle and trip details from API
   final String? sVehicleNumber;
-  final String? sDriverName;
+  final String? sDriverName;3.
   final String? sTripId;
   final String? sActualStartTime;
   final String? sActualEndTime;

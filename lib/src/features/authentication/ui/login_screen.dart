@@ -129,6 +129,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         prefixIcon: Icon(Icons.email_outlined),
                         border: OutlineInputBorder(),
                       ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter email';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -151,6 +157,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                         ),
                       ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter password';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 24),
                     BlocBuilder<AuthenticateBloc, AuthenticateState>(

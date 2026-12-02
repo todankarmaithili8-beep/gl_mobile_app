@@ -1,13 +1,18 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
+
 import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
 import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/core/session/auth_gate.dart';
+
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_bloc.dart';
-import 'package:gl_mobile_app/src/features/authentication/ui/login_screen.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_bloc.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +55,18 @@ class MilkRunApp extends StatelessWidget {
 
           BlocProvider<UpdateTripAndSupplierPickupBloc>(
             create: (_) => UpdateTripAndSupplierPickupBloc(apiRepository),
+          ),
+
+          BlocProvider<FileUploadBloc>(
+            create: (_) => FileUploadBloc(apiRepository),
+          ),
+
+          BlocProvider<SupplierDocumentMappingBloc>(
+            create: (_) => SupplierDocumentMappingBloc(apiRepository),
+          ),
+
+          BlocProvider<DocumentTypeBloc>(
+            create: (_) => DocumentTypeBloc(apiRepository),
           ),
         ],
         child: MaterialApp(

@@ -1,7 +1,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import 'package:file_picker/file_picker.dart';
+import 'package:gl_mobile_app/src/core/session/session_manager.dart';
+import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_bloc.dart';
@@ -10,6 +12,18 @@ import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/g
 
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_state.dart';
+
+import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_state.dart';
+
+import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_state.dart';
+
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_state.dart';
 
 enum TripAction {
   start(1),
@@ -46,6 +60,7 @@ class TripDetailsScreen extends StatefulWidget {
     required this.location,
     required this.startTime,
     required this.estimatedTime,
+
     required this.vehicleNo,
     required this.tripActionEnums,
     required this.isTripStarted,
@@ -62,13 +77,40 @@ class TripDetailsScreen extends StatefulWidget {
 }
 
 class _TripDetailsScreenState extends State<TripDetailsScreen> {
+  final Set<String> _loadingActions = <String>{};
+
+  String _actionKey(String supplierDetailsId, int action) =>
+      '$supplierDetailsId-$action';
+
+  bool _isActionLoading(String supplierDetailsId, int action) =>
+      _loadingActions.contains(_actionKey(supplierDetailsId, action));
+
+  void _startSupplierAction({
+    required String supplierDetailsId,
+    required int action,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _loadingActions.add(_actionKey(supplierDetailsId, action));
+    });
+    widget.onSupplierAction(
+      supplierDetailsId: supplierDetailsId,
+      action: action,
+    );
+  }
+
+  void _clearActionLoaders() {
+    if (!mounted || _loadingActions.isEmpty) return;
+    setState(() {
+      _loadingActions.clear();
+    });
+  }
   @override
   void initState() {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-
       _retrySupplierDetails();
     });
   }
@@ -90,25 +132,39 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: TripDetailsScreen.pageBackground,
-      appBar: AppBar(
-        backgroundColor: TripDetailsScreen.primaryBlue,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Trip Details',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-
+     appBar: AppBar(
+       backgroundColor: TripDetailsScreen.primaryBlue,
+       foregroundColor: Colors.white,
+       title: const Text(
+         'Trip Details',
+         style: TextStyle(
+           fontSize: 22,
+           fontWeight: FontWeight.bold,
+         ),
+       ),
+       actions: [
+         IconButton(
+           onPressed: _retrySupplierDetails,
+           icon: const Icon(Icons.refresh),
+           tooltip: 'Refresh Pickup Status',
+         ),
+       ],
+     ),
       body: BlocListener<
           UpdateTripAndSupplierPickupBloc,
           UpdateTripAndSupplierPickupState>(
         listener: (context, state) {
           if (state is UpdateTripAndSupplierPickupSuccess) {
-            // Refresh supplier details after successful Pickup/Drop action.
+            _clearActionLoaders();
             _retrySupplierDetails();
+          } else {
+            // Handles failure/error states without depending on a specific
+            // failure class name in the screen.
+            final stateName = state.runtimeType.toString().toLowerCase();
+            if (stateName.contains('failure') ||
+                stateName.contains('error')) {
+              _clearActionLoaders();
+            }
           }
         },
         child: SingleChildScrollView(
@@ -230,9 +286,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                             color: Colors.red,
                             size: 35,
                           ),
-
                           const SizedBox(height: 8),
-
                           const Text(
                             'Unable to load supplier details',
                             style: TextStyle(
@@ -240,9 +294,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                               fontSize: 16,
                             ),
                           ),
-
                           const SizedBox(height: 5),
-
                           Text(
                             state.message,
                             textAlign: TextAlign.center,
@@ -250,9 +302,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                               color: Colors.black54,
                             ),
                           ),
-
                           const SizedBox(height: 12),
-
                           ElevatedButton(
                             onPressed: _retrySupplierDetails,
                             child: const Text('Retry'),
@@ -299,9 +349,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               fontWeight: FontWeight.w600,
             ),
           ),
-
           const SizedBox(height: 8),
-
           Text(
             widget.tripNo,
             style: const TextStyle(
@@ -310,9 +358,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               color: TripDetailsScreen.primaryBlue,
             ),
           ),
-
           const SizedBox(height: 14),
-
           Container(
             padding: const EdgeInsets.symmetric(
               horizontal: 14,
@@ -342,7 +388,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   ) {
     final isPickup = supplier.bPickup == true;
 
-    // Each supplier must use its own unique details ID.
     final supplierDetailsId =
         supplier.suidTripSupplierDetails?.trim() ?? '';
 
@@ -356,24 +401,20 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
     final actionLabel = isPickup ? 'Pickup' : 'Drop';
 
-    // Start is considered complete when both start timestamps exist.
     final hasStarted =
         supplier.dtArrivalStart != null &&
         supplier.dtPickupStart != null;
 
-    // End is considered complete when both end timestamps exist.
     final hasEnded =
         supplier.dtDeparture != null &&
         supplier.dtPickupEnd != null;
 
-    // Supplier actions are allowed only after Trip Start.
     final canStart = widget.isTripStarted &&
         !hasStarted &&
         !hasEnded &&
         supplierDetailsId.isNotEmpty &&
         startAction != null;
 
-    // End is allowed only after the same supplier's Start.
     final canEnd = widget.isTripStarted &&
         hasStarted &&
         !hasEnded &&
@@ -395,14 +436,14 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Supplier $index',
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.black54,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+         Text(
+           '$index',
+           style: const TextStyle(
+             fontSize: 18,
+             color: TripDetailsScreen.primaryBlue,
+             fontWeight: FontWeight.bold,
+           ),
+         ),
 
           const SizedBox(height: 8),
 
@@ -423,19 +464,29 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: canStart
-                      ? () {
-                          widget.onSupplierAction(
+                  onPressed: canStart &&
+                          !_isActionLoading(supplierDetailsId, startAction!)
+                      ? () => _startSupplierAction(
                             supplierDetailsId: supplierDetailsId,
                             action: startAction!,
-                          );
-                        }
+                          )
                       : null,
-                  icon: const Icon(Icons.play_arrow),
+                  icon: _isActionLoading(supplierDetailsId, startAction!)
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.play_arrow),
                   label: Text(
-                    hasStarted
-                        ? '$actionLabel Started'
-                        : '$actionLabel Start',
+                    _isActionLoading(supplierDetailsId, startAction!)
+                        ? 'Please wait...'
+                        : hasStarted
+                            ? '$actionLabel Started'
+                            : '$actionLabel Start',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor:
@@ -452,19 +503,29 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: canEnd
-                      ? () {
-                          widget.onSupplierAction(
+                  onPressed: canEnd &&
+                          !_isActionLoading(supplierDetailsId, endAction!)
+                      ? () => _startSupplierAction(
                             supplierDetailsId: supplierDetailsId,
                             action: endAction!,
-                          );
-                        }
+                          )
                       : null,
-                  icon: const Icon(Icons.stop),
+                  icon: _isActionLoading(supplierDetailsId, endAction!)
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.stop),
                   label: Text(
-                    hasEnded
-                        ? '$actionLabel Completed'
-                        : '$actionLabel End',
+                    _isActionLoading(supplierDetailsId, endAction!)
+                        ? 'Please wait...'
+                        : hasEnded
+                            ? '$actionLabel Completed'
+                            : '$actionLabel End',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor:
@@ -478,10 +539,15 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               ),
             ],
           ),
+
+
+
         ],
       ),
     );
   }
+
+
 
   Widget _buildDetailCard({
     required IconData icon,
@@ -530,9 +596,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-
                 const SizedBox(height: 5),
-
                 Text(
                   value.isNotEmpty ? value : '--',
                   style: const TextStyle(
