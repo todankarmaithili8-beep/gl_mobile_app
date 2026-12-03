@@ -84,7 +84,7 @@ class AuthenticateBloc extends Bloc<AuthenticateEvent, AuthenticateState> {
           emit(
             AuthenticateFailure(
               loginResponse?.status?.sResponseText ??
-                  'Login failed. Please check your credentials.',
+                  'Login failed.',
             ),
           );
         }

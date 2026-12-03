@@ -438,13 +438,13 @@ class _TripListScreenState extends State<TripListScreen> {
 
                          if (!hasCompletedPickup && !hasCompletedDrop) {
                            message =
-                               'Complete at least one Pickup and one Drop before ending the trip.';
+                               'Complete at least one Pickup and one Drop before ending the trip';
                          } else if (!hasCompletedPickup) {
                            message =
-                               'Complete at least one Pickup Start and Pickup End before ending the trip.';
+                               'Complete at least one Pickup Start and Pickup End before ending the trip';
                          } else {
                            message =
-                               'Complete at least one Drop Start and Drop End before ending the trip.';
+                               'Complete at least one Drop Start and Drop End before ending the trip';
                          }
 
                          ScaffoldMessenger.of(context).showSnackBar(
@@ -588,29 +588,7 @@ class _TripListScreenState extends State<TripListScreen> {
                 },
               ),
             ),
-            bottomNavigationBar: BottomNavigationBar(
-              type: BottomNavigationBarType.fixed,
-              currentIndex: 0,
-              selectedItemColor: TripListScreen.primaryBlue,
-              unselectedItemColor: Colors.blueGrey,
-              selectedFontSize: 13,
-              unselectedFontSize: 13,
-              iconSize: 27,
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.home),
-                  label: 'Home',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.notifications_outlined),
-                  label: 'Notifications',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.menu),
-                  label: 'More',
-                ),
-              ],
-            ),
+
           );
         },
       ),

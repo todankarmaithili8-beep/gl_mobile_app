@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:file_picker/file_picker.dart' as file_picker;
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
@@ -540,14 +540,258 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             ],
           ),
 
+          const SizedBox(height: 12),
 
-
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: supplierDetailsId.isNotEmpty
+                  ? () => _showUploadDocumentsDialog(supplierDetailsId)
+                  : null,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Upload Documents'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TripDetailsScreen.primaryBlue,
+                side: const BorderSide(
+                  color: TripDetailsScreen.primaryBlue,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
 
+
+
+  Future<void> _showUploadDocumentsDialog(
+    String supplierDetailsId,
+  ) async {
+    final sessionId = await SessionManager.getSession();
+
+    if (!mounted) return;
+
+    if (sessionId == null || sessionId.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Session not found. Please login again.'),
+        ),
+      );
+      return;
+    }
+
+    context.read<DocumentTypeBloc>().add(
+      FetchDocumentTypes(
+        request: GetAllDocumentTypesReq(
+          suidSession: sessionId,
+          sTag: '',
+          sTimeZone: 'Asia/Kolkata',
+          fPagination: true,
+          sFilter: '',
+          jPageNumber: 0,
+          jCount: 0,
+          sSorting: '',
+          fWithoutDispatched: true,
+        ),
+      ),
+    );
+
+    String? selectedDocumentTypeId;
+    file_picker.PlatformFile? selectedFile;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Upload Documents'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Document Type',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    BlocBuilder<DocumentTypeBloc, DocumentTypeState>(
+                      builder: (context, state) {
+                        if (state is DocumentTypeLoading) {
+                          return const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(12),
+                              child: CircularProgressIndicator(),
+                            ),
+                          );
+                        }
+
+                        if (state is DocumentTypeFailure) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                state.message,
+                                style: const TextStyle(
+                                  color: Colors.red,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  context.read<DocumentTypeBloc>().add(
+                                    FetchDocumentTypes(
+                                      request: GetAllDocumentTypesReq(
+                                        suidSession: sessionId,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          );
+                        }
+
+                        if (state is DocumentTypeSuccess) {
+                          final documentTypes =
+                              state.response.data ?? [];
+
+                          if (documentTypes.isEmpty) {
+                            return const Text(
+                              'No document types available.',
+                            );
+                          }
+
+                          final validSelectedId =
+                              documentTypes.any(
+                            (item) =>
+                                item.suidDocumentType ==
+                                selectedDocumentTypeId,
+                          )
+                                  ? selectedDocumentTypeId
+                                  : null;
+
+                          return DropdownButtonFormField<String>(
+                            value: validSelectedId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              hintText: 'Select Document Type',
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                            ),
+                            items: documentTypes
+                                .where(
+                                  (item) =>
+                                      item.suidDocumentType != null &&
+                                      item.suidDocumentType!.isNotEmpty,
+                                )
+                                .map(
+                                  (item) => DropdownMenuItem<String>(
+                                    value: item.suidDocumentType,
+                                    child: Text(
+                                      item.sDocumentType ?? '',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              setDialogState(() {
+                                selectedDocumentTypeId = value;
+                              });
+                            },
+                          );
+                        }
+
+                        return const Text(
+                          'Loading document types...',
+                        );
+                      },
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      'Select File',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final files =
+                              await file_picker.FilePicker.pickFiles(
+                            type: file_picker.FileType.custom,
+                            allowedExtensions: [
+                              'pdf',
+                              'jpg',
+                              'jpeg',
+                              'png',
+                            ],
+                          );
+
+                          if (files.isNotEmpty) {
+                            setDialogState(() {
+                              selectedFile = files.single;
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.folder_open),
+                        label: const Text('Browse Files'),
+                      ),
+                    ),
+
+                    if (selectedFile != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.insert_drive_file_outlined,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              selectedFile!.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   Widget _buildDetailCard({
     required IconData icon,

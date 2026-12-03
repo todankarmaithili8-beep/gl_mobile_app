@@ -5,7 +5,7 @@ import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_bloc.dart';
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_event.dart';
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_state.dart';
-import 'package:gl_mobile_app/src/features/trip/ui/trip_list_screen.dart';
+import 'package:gl_mobile_app/src/features/trip/ui/bottom_navigation_Screen.dart';
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -70,18 +70,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
           final apiRepository = context.read<ApiRepository>();
 
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(
-              builder: (_) => TripListScreen(
-                apiRepository: apiRepository,
-                suidSession: session,
-                username: username,
-                vehicleNumber: '',
-              ),
-            ),
-            (route) => false,
-          );
+         Navigator.pushAndRemoveUntil(
+           context,
+           MaterialPageRoute(
+             builder: (_) => BottomNavigationScreen(
+               apiRepository: apiRepository,
+               suidSession: session,
+               username: username,
+               vehicleNumber: '',
+             ),
+           ),
+           (route) => false,
+         );
         } else if (state is AuthenticateFailure) {
           ScaffoldMessenger.of(
             context,
