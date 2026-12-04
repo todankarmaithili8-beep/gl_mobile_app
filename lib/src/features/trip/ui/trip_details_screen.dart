@@ -553,10 +553,10 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
           suidSession: sessionId,
           sTag: '',
           sTimeZone: 'Asia/Kolkata',
-          fPagination: true,
+          fPagination: false,
           sFilter: '',
-          jPageNumber: 1,
-          jCount: 10,
+          jPageNumber: 0,
+          jCount: 0,
           sSorting: '',
           fWithoutDispatched: true,
         ),
@@ -734,10 +734,10 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                                             sTag: '',
                                                             sTimeZone:
                                                                 'Asia/Kolkata',
-                                                            fPagination: true,
+                                                            fPagination: false,
                                                             sFilter: '',
-                                                             jPageNumber: 1,
-                                                         jCount: 10,
+                                                            jPageNumber: 0,
+                                                            jCount: 0,
                                                             sSorting: '',
                                                             fWithoutDispatched:
                                                                 true,
@@ -819,6 +819,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                     );
                                   },
                                 ),
+
 
                                 const SizedBox(height: 20),
 
