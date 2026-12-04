@@ -154,15 +154,30 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             listener: (context, state) {
               if (state is UpdateTripAndSupplierPickupSuccess) {
                 _clearActionLoaders();
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      state.response.status?.sResponseText ??
+                          'Trip updated successfully',
+                    ),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+
+                // Refresh Supplier Details API
                 _retrySupplierDetails();
-              } else {
-                // Handles failure/error states without depending on a specific
-                // failure class name in the screen.
-                final stateName = state.runtimeType.toString().toLowerCase();
-                if (stateName.contains('failure') ||
-                    stateName.contains('error')) {
-                  _clearActionLoaders();
-                }
+              }
+
+              if (state is UpdateTripAndSupplierPickupFailure) {
+                _clearActionLoaders();
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: Colors.red,
+                  ),
+                );
               }
             },
             child: SingleChildScrollView(
@@ -414,26 +429,31 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$index',
-            style: const TextStyle(
-              fontSize: 18,
-              color: TripDetailsScreen.primaryBlue,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            (supplier.sSupplierName?.isNotEmpty ?? false)
-                ? supplier.sSupplierName!
-                : '--',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: TripDetailsScreen.primaryBlue,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                '$index',
+                style: const TextStyle(
+                  fontSize: 18,
+                  color: TripDetailsScreen.primaryBlue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  (supplier.sSupplierName?.isNotEmpty ?? false)
+                      ? supplier.sSupplierName!
+                      : '--',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: TripDetailsScreen.primaryBlue,
+                  ),
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 14),
@@ -820,7 +840,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                   },
                                 ),
 
-
                                 const SizedBox(height: 20),
 
                                 const Text(
@@ -1004,7 +1023,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                         suidLineItem: '',
                                         suidProcessStep: '',
                                         suidSession: sessionId,
-                                        sTag: '',
+                                        sTag: 'TripSupplierDocument',
                                         sTimeZone: 'Asia/Kolkata',
                                       ),
                                     );

@@ -1,6 +1,4 @@
-
 import 'dart:io';
-
 import 'package:equatable/equatable.dart';
 
 abstract class FileUploadEvent extends Equatable {
