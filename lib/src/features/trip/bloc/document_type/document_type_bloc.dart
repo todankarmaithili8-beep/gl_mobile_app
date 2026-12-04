@@ -24,6 +24,10 @@ class DocumentTypeBloc
         event.request,
       );
 
+      print('DOCUMENT TYPE STATUS: ${response.status?.jStatusCode}');
+      print('DOCUMENT TYPE MESSAGE: ${response.status?.sResponseText}');
+      print('DOCUMENT TYPE DATA: ${response.data}');
+
       if (response.status?.jStatusCode == 0) {
         emit(DocumentTypeSuccess(response));
       } else {
@@ -34,7 +38,10 @@ class DocumentTypeBloc
           ),
         );
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      print('DOCUMENT TYPE ERROR: $e');
+      print(stackTrace);
+
       emit(DocumentTypeFailure(e.toString()));
     }
   }

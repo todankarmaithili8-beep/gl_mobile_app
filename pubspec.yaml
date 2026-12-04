@@ -21,7 +21,7 @@ dependencies:
         json_annotation: ^4.9.0
         crypto: ^3.0.7
         flutter_secure_storage: ^11.2.0
-        image_picker: ^1.1.2
+        image_picker: ^1.2.4
         file_picker: ^13.4.1
 
 
