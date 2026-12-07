@@ -873,6 +873,7 @@ class _TripListContentState extends State<_TripListContent> {
             final status =
                 trip?.sTripStatus ?? plan?.sTripType ?? 'Not Started';
             final startTime = trip?.sdtExpectedStartTime ?? '';
+            final DateTime? expectedEndTime = trip?.dtExpectedEndTime;
 
             debugPrint(
               'Trip ID: $tripId | API Status: "$status"',
@@ -886,6 +887,7 @@ class _TripListContentState extends State<_TripListContent> {
               to: to,
               status: status,
               startTime: startTime,
+              dtExpectedEndTime: expectedEndTime,
               sTripId: tripId,
               sVehicleNumber: vehicleNo,
               tripActionEnums: widget.tripActionEnums,
@@ -906,6 +908,7 @@ class _TripCard extends StatelessWidget {
   final String to;
   final String status;
   final String startTime;
+  final DateTime? dtExpectedEndTime;
   final DateTime? dtActualStart;
   final DateTime? dtActualEnd;
   final String sTripId;
@@ -926,6 +929,7 @@ class _TripCard extends StatelessWidget {
     required this.to,
     required this.status,
     required this.startTime,
+    this.dtExpectedEndTime,
     required this.tripActionEnums,
     required this.onTripAction,
     required this.isLoading,
@@ -1136,7 +1140,7 @@ class _TripCard extends StatelessWidget {
                         status: status,
                         location: '$from → $to',
                         startTime: startTime,
-                        estimatedTime: '--',
+                        dtExpectedEndTime: dtExpectedEndTime,
                         vehicleNo: sVehicleNumber,
                         tripActionEnums: tripActionEnums,
                         isTripStarted: dtActualStart != null,
