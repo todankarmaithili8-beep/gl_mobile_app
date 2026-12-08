@@ -1,24 +1,32 @@
 
 import 'dart:io';
-import 'package:image_picker/image_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart' as file_picker;
+
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
 import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping/add_or_update_supplier_document_mapping_req.dart';
+
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_state.dart';
+
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_state.dart';
+
 import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_state.dart';
+
 import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_state.dart';
+
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_state.dart';
@@ -73,10 +81,8 @@ class TripDetailsScreen extends StatefulWidget {
 }
 
 class _TripDetailsScreenState extends State<TripDetailsScreen> {
-  // Supplier action loaders
   final Set<String> _loadingActions = {};
 
-  // Tracks whether an action was initiated from this screen
   bool _isSupplierActionPending = false;
 
   String _actionKey(String supplierDetailsId, int action) {
@@ -133,7 +139,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     });
   }
 
-  // Fetch Supplier Details API
   void _retrySupplierDetails() {
     if (!mounted) return;
 
@@ -176,7 +181,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
           if (state is UpdateTripAndSupplierPickupSuccess) {
             if (!_isSupplierActionPending) return;
 
-            // API Success: close action loader
             _clearActionLoaders();
 
             ScaffoldMessenger.of(context).showSnackBar(
@@ -189,14 +193,12 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               ),
             );
 
-            // Automatically fetch Supplier Details again
             _retrySupplierDetails();
           }
 
           if (state is UpdateTripAndSupplierPickupFailure) {
             if (!_isSupplierActionPending) return;
 
-            // API Failure: close action loader
             _clearActionLoaders();
 
             ScaffoldMessenger.of(context).showSnackBar(
@@ -213,7 +215,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildTripNumberCard(),
-
               const SizedBox(height: 22),
 
               const Text(
@@ -709,10 +710,74 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     );
 
     String? selectedDocumentTypeId;
-    File? selectedFile;
-    String? selectedFileName;
+
+    final List<File> selectedFiles = [];
+    final List<String> selectedFileNames = [];
+    final List<String> uploadedFilePaths = [];
+
+    int currentUploadIndex = 0;
+    int completedUploadCount = 0;
+
+    bool isUploadSequenceStarted = false;
+    bool isMappingRequestSent = false;
 
     final ImagePicker imagePicker = ImagePicker();
+
+    void uploadNextFile(BuildContext blocContext) {
+      if (currentUploadIndex >= selectedFiles.length) {
+        if (completedUploadCount != selectedFiles.length ||
+            uploadedFilePaths.isEmpty) {
+          isUploadSequenceStarted = false;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Some files were not uploaded successfully.',
+              ),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+
+        if (isMappingRequestSent) return;
+
+        isMappingRequestSent = true;
+
+        blocContext.read<SupplierDocumentMappingBloc>().add(
+          AddOrUpdateSupplierDocumentMappingEvent(
+            request: AddOrUpdateSupplierDocumentMappingReq(
+              sTag: '',
+              sTimeZone: 'Asia/Kolkata',
+              suidSession: sessionId,
+              suidTripSupplierDetails: supplierDetailsId,
+              liDocuments: uploadedFilePaths.map((path) {
+                return SupplierDocument(
+                  suidDocumentType: selectedDocumentTypeId!,
+                  sFilePath: path,
+                  suidTripSupplierDocumentMap: '',
+                  fDelete: false,
+                );
+              }).toList(),
+            ),
+          ),
+        );
+
+        return;
+      }
+
+      blocContext.read<FileUploadBloc>().add(
+        SaveUploadedFileEvent(
+          formFile: selectedFiles[currentUploadIndex],
+          bFileType: 0,
+          suidLineItem: '',
+          suidProcessStep: '',
+          suidSession: sessionId,
+          sTag: 'TripSupplierDocument',
+          sTimeZone: 'Asia/Kolkata',
+        ),
+      );
+    }
 
     await showDialog<void>(
       context: context,
@@ -721,58 +786,57 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
           listeners: [
             BlocListener<FileUploadBloc, FileUploadState>(
               listener: (listenerContext, state) {
+                if (!isUploadSequenceStarted) return;
+
                 if (state is FileUploadSuccess) {
                   final filePaths = state.response.filePathList;
 
                   if (filePaths == null || filePaths.isEmpty) {
+                    isUploadSequenceStarted = false;
+
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
                           'File uploaded, but file path was not returned.',
                         ),
+                        backgroundColor: Colors.red,
                       ),
                     );
                     return;
                   }
 
-                  if (selectedDocumentTypeId == null ||
-                      selectedDocumentTypeId!.isEmpty) {
+                  final validPaths = filePaths
+                      .where((path) => path.isNotEmpty)
+                      .toList();
+
+                  if (validPaths.isEmpty) {
+                    isUploadSequenceStarted = false;
+
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Please select Document Type.'),
+                        content: Text('Invalid uploaded file path.'),
+                        backgroundColor: Colors.red,
                       ),
                     );
                     return;
                   }
 
-                  listenerContext
-                      .read<SupplierDocumentMappingBloc>()
-                      .add(
-                    AddOrUpdateSupplierDocumentMappingEvent(
-                      request: AddOrUpdateSupplierDocumentMappingReq(
-                        sTag: '',
-                        sTimeZone: 'Asia/Kolkata',
-                        suidSession: sessionId,
-                        suidTripSupplierDetails: supplierDetailsId,
-                        liDocuments: [
-                          SupplierDocument(
-                            suidDocumentType: selectedDocumentTypeId!,
-                            sFilePath: filePaths.first,
-                            suidTripSupplierDocumentMap: '',
-                            fDelete: false,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
+                  uploadedFilePaths.addAll(validPaths);
+                  completedUploadCount++;
+                  currentUploadIndex++;
+
+                  uploadNextFile(listenerContext);
                 }
 
                 if (state is FileUploadFailure) {
+                  isUploadSequenceStarted = false;
+
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                         'File upload failed: ${state.message}',
                       ),
+                      backgroundColor: Colors.red,
                     ),
                   );
                 }
@@ -783,14 +847,19 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                 SupplierDocumentMappingBloc,
                 SupplierDocumentMappingState>(
               listener: (listenerContext, state) {
+                if (!isMappingRequestSent) return;
+
                 if (state is SupplierDocumentMappingSuccess) {
+                  isMappingRequestSent = false;
+                  isUploadSequenceStarted = false;
+
                   Navigator.pop(dialogContext);
 
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
                         state.response.status?.sResponseText ??
-                            'Document uploaded successfully.',
+                            'Documents uploaded successfully.',
                       ),
                       backgroundColor: Colors.green,
                     ),
@@ -798,6 +867,9 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                 }
 
                 if (state is SupplierDocumentMappingFailure) {
+                  isMappingRequestSent = false;
+                  isUploadSequenceStarted = false;
+
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
@@ -811,7 +883,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             ),
           ],
           child: StatefulBuilder(
-            builder: (context, setDialogState) {
+            builder: (dialogStateContext, setDialogState) {
               return BlocBuilder<FileUploadBloc, FileUploadState>(
                 builder: (context, uploadState) {
                   return BlocBuilder<
@@ -820,7 +892,8 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     builder: (context, mappingState) {
                       final isBusy =
                           uploadState is FileUploadLoading ||
-                          mappingState is SupplierDocumentMappingLoading;
+                          mappingState is SupplierDocumentMappingLoading ||
+                          isUploadSequenceStarted;
 
                       return AlertDialog(
                         title: const Text('Upload Documents'),
@@ -846,10 +919,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                   builder: (context, state) {
                                     if (state is DocumentTypeLoading) {
                                       return const Center(
-                                        child: Padding(
-                                          padding: EdgeInsets.all(12),
-                                          child: CircularProgressIndicator(),
-                                        ),
+                                        child: CircularProgressIndicator(),
                                       );
                                     }
 
@@ -874,8 +944,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                                       GetAllDocumentTypesReq(
                                                     suidSession: sessionId,
                                                     sTag: '',
-                                                    sTimeZone:
-                                                        'Asia/Kolkata',
+                                                    sTimeZone: 'Asia/Kolkata',
                                                     fPagination: false,
                                                     sFilter: '',
                                                     jPageNumber: 0,
@@ -902,17 +971,14 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                         );
                                       }
 
-                                      final validSelectedId =
-                                          documentTypes.any(
-                                        (item) =>
-                                            item.suidDocumentType ==
-                                            selectedDocumentTypeId,
-                                      )
-                                              ? selectedDocumentTypeId
-                                              : null;
-
                                       return DropdownButtonFormField<String>(
-                                        value: validSelectedId,
+                                        value: documentTypes.any(
+                                          (item) =>
+                                              item.suidDocumentType ==
+                                              selectedDocumentTypeId,
+                                        )
+                                            ? selectedDocumentTypeId
+                                            : null,
                                         isExpanded: true,
                                         decoration: const InputDecoration(
                                           border: OutlineInputBorder(),
@@ -925,22 +991,24 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                         ),
                                         items: documentTypes
                                             .where(
-                                          (item) =>
-                                              item.suidDocumentType != null &&
-                                              item.suidDocumentType!
-                                                  .isNotEmpty,
-                                        )
+                                              (item) =>
+                                                  item.suidDocumentType !=
+                                                      null &&
+                                                  item.suidDocumentType!
+                                                      .isNotEmpty,
+                                            )
                                             .map(
-                                          (item) =>
-                                              DropdownMenuItem<String>(
-                                            value: item.suidDocumentType,
-                                            child: Text(
-                                              item.sDocumentType ?? '',
-                                              overflow:
-                                                  TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ).toList(),
+                                              (item) =>
+                                                  DropdownMenuItem<String>(
+                                                value: item.suidDocumentType,
+                                                child: Text(
+                                                  item.sDocumentType ?? '',
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
                                         onChanged: isBusy
                                             ? null
                                             : (value) {
@@ -961,7 +1029,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                 const SizedBox(height: 20),
 
                                 const Text(
-                                  'Select File',
+                                  'Select Files',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -969,13 +1037,14 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
                                 const SizedBox(height: 8),
 
+
                                 SizedBox(
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
                                     onPressed: isBusy
                                         ? null
                                         : () async {
-                                            final files =
+                                            final result =
                                                 await file_picker.FilePicker
                                                     .pickFiles(
                                               type: file_picker.FileType.custom,
@@ -987,15 +1056,32 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                               ],
                                             );
 
-                                            if (files != null &&
-                                                files.isNotEmpty &&
-                                                files.first.path != null) {
+                                            if (!mounted) return;
+
+                                            if (result.isNotEmpty) {
                                               setDialogState(() {
-                                                selectedFile = File(
-                                                  files.first.path!,
-                                                );
-                                                selectedFileName =
-                                                    files.first.name;
+                                                for (final pickedFile
+                                                    in result) {
+                                                  if (pickedFile.path == null) {
+                                                    continue;
+                                                  }
+
+                                                  final alreadyAdded =
+                                                      selectedFiles.any(
+                                                    (file) =>
+                                                        file.path ==
+                                                        pickedFile.path,
+                                                  );
+
+                                                  if (!alreadyAdded) {
+                                                    selectedFiles.add(
+                                                      File(pickedFile.path!),
+                                                    );
+                                                    selectedFileNames.add(
+                                                      pickedFile.name,
+                                                    );
+                                                  }
+                                                }
                                               });
                                             }
                                           },
@@ -1006,6 +1092,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
                                 const SizedBox(height: 10),
 
+                                // CAMERA AND GALLERY
                                 SizedBox(
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
@@ -1054,57 +1141,170 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                               },
                                             );
 
-                                            if (source == null) return;
+                                            if (source == null || !mounted) {
+                                              return;
+                                            }
 
-                                            final XFile? image =
-                                                await imagePicker.pickImage(
-                                              source: source,
-                                            );
+                                            if (source == ImageSource.gallery) {
+                                              final images = await imagePicker
+                                                  .pickMultiImage();
 
-                                            if (image != null) {
-                                              setDialogState(() {
-                                                selectedFile =
-                                                    File(image.path);
-                                                selectedFileName = image.name;
-                                              });
+                                              if (!mounted) return;
+
+                                              if (images.isNotEmpty) {
+                                                setDialogState(() {
+                                                  for (final image in images) {
+                                                    final alreadyAdded =
+                                                        selectedFiles.any(
+                                                      (file) =>
+                                                          file.path ==
+                                                          image.path,
+                                                    );
+
+                                                    if (!alreadyAdded) {
+                                                      selectedFiles.add(
+                                                        File(image.path),
+                                                      );
+                                                      selectedFileNames.add(
+                                                        image.name,
+                                                      );
+                                                    }
+                                                  }
+                                                });
+                                              }
+                                            } else {
+                                              final image =
+                                                  await imagePicker.pickImage(
+                                                source: ImageSource.camera,
+                                              );
+
+                                              if (!mounted) return;
+
+                                              if (image != null) {
+                                                setDialogState(() {
+                                                  final alreadyAdded =
+                                                      selectedFiles.any(
+                                                    (file) =>
+                                                        file.path == image.path,
+                                                  );
+
+                                                  if (!alreadyAdded) {
+                                                    selectedFiles.add(
+                                                      File(image.path),
+                                                    );
+                                                    selectedFileNames.add(
+                                                      image.name,
+                                                    );
+                                                  }
+                                                });
+                                              }
                                             }
                                           },
                                     icon: const Icon(
                                       Icons.photo_library_outlined,
                                     ),
-                                    label: const Text('Open Gallery'),
+                                    label: const Text(
+                                      'Open Camera / Gallery',
+                                    ),
                                   ),
                                 ),
 
-                                if (selectedFile != null) ...[
-                                  const SizedBox(height: 8),
+                                // SELECTED FILES
+                                if (selectedFiles.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+
                                   Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Icon(
-                                        Icons.insert_drive_file_outlined,
-                                        size: 20,
+                                      const Text(
+                                        'Selected Documents',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          selectedFileName ?? '',
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
+                                      Text(
+                                        '${selectedFiles.length} files',
+                                        style: const TextStyle(
+                                          color:
+                                              TripDetailsScreen.primaryBlue,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ],
                                   ),
+
+                                  const SizedBox(height: 8),
+
+                                  ...List.generate(
+                                    selectedFiles.length,
+                                    (index) {
+                                      return Container(
+                                        margin: const EdgeInsets.only(
+                                          bottom: 8,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEAF2F7),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.insert_drive_file,
+                                              color: TripDetailsScreen
+                                                  .primaryBlue,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                selectedFileNames[index],
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              onPressed: isBusy
+                                                  ? null
+                                                  : () {
+                                                      setDialogState(() {
+                                                        selectedFiles
+                                                            .removeAt(index);
+                                                        selectedFileNames
+                                                            .removeAt(index);
+                                                      });
+                                                    },
+                                              icon: const Icon(
+                                                Icons.close,
+                                                color: Colors.red,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
                                 ],
 
+                                // UPLOAD PROGRESS
                                 if (isBusy) ...[
                                   const SizedBox(height: 16),
-                                  const Center(
+                                  Center(
                                     child: Column(
                                       children: [
-                                        CircularProgressIndicator(),
-                                        SizedBox(height: 8),
+                                        const CircularProgressIndicator(),
+                                        const SizedBox(height: 8),
                                         Text(
-                                          'Please wait, uploading document...',
+                                          isMappingRequestSent
+                                              ? 'Saving document details...'
+                                              : 'Uploading document '
+                                                  '${currentUploadIndex + 1} of '
+                                                  '${selectedFiles.length}...',
                                         ),
                                       ],
                                     ),
@@ -1116,34 +1316,27 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         ),
                         actions: [
                           ElevatedButton.icon(
-                            onPressed:
-                                selectedFile == null ||
-                                        selectedDocumentTypeId == null ||
-                                        isBusy
-                                    ? null
-                                    : () {
-                                        if (selectedFile == null ||
-                                            selectedDocumentTypeId == null) {
-                                          return;
-                                        }
+                            onPressed: selectedFiles.isEmpty ||
+                                    selectedDocumentTypeId == null ||
+                                    isBusy
+                                ? null
+                                : () {
+                                    uploadedFilePaths.clear();
+                                    currentUploadIndex = 0;
+                                    completedUploadCount = 0;
+                                    isMappingRequestSent = false;
+                                    isUploadSequenceStarted = true;
 
-                                        context
-                                            .read<FileUploadBloc>()
-                                            .add(
-                                          SaveUploadedFileEvent(
-                                            formFile: selectedFile!,
-                                            bFileType: 0,
-                                            suidLineItem: '',
-                                            suidProcessStep: '',
-                                            suidSession: sessionId,
-                                            sTag: 'TripSupplierDocument',
-                                            sTimeZone: 'Asia/Kolkata',
-                                          ),
-                                        );
-                                      },
+                                    setDialogState(() {});
+
+                                    uploadNextFile(dialogStateContext);
+                                  },
                             icon: const Icon(Icons.cloud_upload),
-                            label: const Text('Upload'),
+                            label: Text(
+                              'Upload ${selectedFiles.length} Documents',
+                            ),
                           ),
+
                           TextButton(
                             onPressed: isBusy
                                 ? null
@@ -1169,8 +1362,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     if (value == null) return '';
 
     final dateTime = value.toLocal();
-    final hour =
-        dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
+    final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
     final minute = dateTime.minute.toString().padLeft(2, '0');
     final period = dateTime.hour >= 12 ? 'PM' : 'AM';
     final day = dateTime.day.toString().padLeft(2, '0');
