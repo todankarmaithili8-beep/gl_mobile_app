@@ -360,6 +360,37 @@ class _ApiRestClient implements ApiRestClient {
     return _value;
   }
 
+  @override
+  Future<GetAllTripSupplierDocumentMappingRsp>
+  getAllTripSupplierDocumentMapping(
+    GetAllTripSupplierDocumentMappingReq request,
+  ) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(request.toJson());
+    final _options = _setStreamType<GetAllTripSupplierDocumentMappingRsp>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/gl/api/Document/GetAllTripSupplierDocumentMapping',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, dynamic>>(_options);
+    late GetAllTripSupplierDocumentMappingRsp _value;
+    try {
+      _value = GetAllTripSupplierDocumentMappingRsp.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
   RequestOptions _setStreamType<T>(RequestOptions requestOptions) {
     if (T != dynamic &&
         !(requestOptions.responseType == ResponseType.bytes ||

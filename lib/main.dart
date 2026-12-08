@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
-
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:gl_mobile_app/src/core/network/api_repository.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping_details/get_all_trip_supplier_document_mapping_bloc.dart';
 import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
 import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/core/session/auth_gate.dart';
@@ -59,6 +61,11 @@ class MilkRunApp extends StatelessWidget {
 
           BlocProvider<FileUploadBloc>(
             create: (_) => FileUploadBloc(apiRepository),
+          ),
+          BlocProvider<GetAllTripSupplierDocumentMappingBloc>(
+            create: (context) => GetAllTripSupplierDocumentMappingBloc(
+              context.read<ApiRepository>(),
+            ),
           ),
 
           BlocProvider<SupplierDocumentMappingBloc>(

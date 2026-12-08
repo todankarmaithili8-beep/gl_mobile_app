@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart' as file_picker;
-
+import 'package:gl_mobile_app/src/features/trip/ui/view_supplier_details_screen.dart';
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
@@ -672,6 +672,35 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 10),
+
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: supplierDetailsId.isNotEmpty
+                  ? () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ViewSupplierDetailsScreen(
+                            supplierDetailsId: supplierDetailsId,
+                            supplierName: supplier.sSupplierName ?? '',
+                          ),
+                        ),
+                      );
+                    }
+                  : null,
+              icon: const Icon(Icons.visibility_outlined),
+              label: const Text('View Documents'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TripDetailsScreen.primaryBlue,
+                side: const BorderSide(
+                  color: TripDetailsScreen.primaryBlue,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1037,7 +1066,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
                                 const SizedBox(height: 8),
 
-
+                                // BROWSE MULTIPLE FILES
                                 SizedBox(
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
@@ -1091,6 +1120,8 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                 ),
 
                                 const SizedBox(height: 10),
+
+
 
                                 // CAMERA AND GALLERY
                                 SizedBox(

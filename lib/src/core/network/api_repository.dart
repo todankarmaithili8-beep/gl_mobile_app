@@ -1,23 +1,32 @@
 
 import 'dart:io';
 
+import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
+
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_rsp.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/login/login_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/login/login_rsp.dart';
 
-import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_rsp.dart';
 
 import 'package:gl_mobile_app/src/features/trip/model/file_upload/file_upload_rsp.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/get_all_trip_plans_and_trips/get_all_trip_plans_and_trips_rsp.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/get_library/get_library_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_library/get_library_rsp.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping/add_or_update_supplier_document_mapping_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping/add_or_update_supplier_document_mapping_rsp.dart';
+
+import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping_details/get_all_trip_supplier_document_mapping_req.dart';
+import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping_details/get_all_trip_supplier_document_mapping_rsp.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_rsp.dart';
 
@@ -93,12 +102,22 @@ class ApiRepository {
     );
   }
 
-  // Supplier Document Mapping
+  // Supplier Document Mapping - Add / Update
   Future<AddOrUpdateSupplierDocumentMappingRsp>
       addOrUpdateSupplierDocumentMapping(
     AddOrUpdateSupplierDocumentMappingReq request,
   ) async {
     return await _apiRestClient.addOrUpdateSupplierDocumentMapping(
+      request,
+    );
+  }
+
+  // Supplier Document Mapping Details - Get All
+  Future<GetAllTripSupplierDocumentMappingRsp>
+      getAllTripSupplierDocumentMapping(
+    GetAllTripSupplierDocumentMappingReq request,
+  ) async {
+    return await _apiRestClient.getAllTripSupplierDocumentMapping(
       request,
     );
   }
