@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
+
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping_details/get_all_trip_supplier_document_mapping_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping_details/get_all_trip_supplier_document_mapping_event.dart';
@@ -27,6 +29,9 @@ class ViewSupplierDetailsScreen extends StatefulWidget {
 class _ViewSupplierDetailsScreenState
     extends State<ViewSupplierDetailsScreen> {
   static const Color primaryBlue = Color(0xFF10466B);
+
+  static const MethodChannel _documentChannel =
+      MethodChannel('com.example.gl_mobile_app/document');
 
   @override
   void initState() {
@@ -89,68 +94,132 @@ class _ViewSupplierDetailsScreenState
     return filePath.split('||').last.trim();
   }
 
+  // Create complete document URL
+  String _getDocumentUrl(String filePath) {
+    const baseUrl = 'https://glplkmilkrun.giplapp.in';
+
+    // Remove upload date
+    final actualPath = filePath.split('||').first.trim();
+
+    // Remove starting //
+    final path = actualPath.replaceFirst('//', '');
+
+    return '$baseUrl/Uploads/$path';
+  }
+
+  // Open PDF or Image using Android native intent
+  Future<void> _openDocument(String filePath) async {
+    if (filePath.isEmpty) return;
+
+    try {
+      final documentUrl = _getDocumentUrl(filePath);
+      final fileName = _getFileName(filePath);
+
+      final isPdf = fileName.toLowerCase().endsWith('.pdf');
+
+      final mimeType = isPdf ? 'application/pdf' : 'image/*';
+
+      debugPrint('Document URL: $documentUrl');
+      debugPrint('Document File Name: $fileName');
+      debugPrint('Document MIME Type: $mimeType');
+
+      await _documentChannel.invokeMethod<bool>(
+        'openDocument',
+        {
+          'url': documentUrl,
+          'fileName': fileName,
+          'mimeType': mimeType,
+        },
+      );
+    } on PlatformException catch (e) {
+      debugPrint('Open document error: ${e.message}');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'Unable to open document'),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Document error: $e');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to open document'),
+          ),
+        );
+      }
+    }
+  }
+
   Widget _buildDocumentCard(document) {
     final filePath = document.sFilePath ?? '';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            height: 48,
-            width: 48,
-            decoration: BoxDecoration(
-              color: primaryBlue.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
+    return InkWell(
+      onTap: () => _openDocument(filePath),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Container(
+              height: 48,
+              width: 48,
+              decoration: BoxDecoration(
+                color: primaryBlue.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                filePath.toLowerCase().contains('.pdf')
+                    ? Icons.picture_as_pdf_outlined
+                    : Icons.image_outlined,
+                color: primaryBlue,
+                size: 26,
+              ),
             ),
-            child: Icon(
-              filePath.toLowerCase().contains('.pdf')
-                  ? Icons.picture_as_pdf_outlined
-                  : Icons.image_outlined,
-              color: primaryBlue,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  document.sDocumentType ?? 'Document',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: primaryBlue,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  _getFileName(filePath),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-                if (_getUploadDate(filePath).isNotEmpty) ...[
-                  const SizedBox(height: 5),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Uploaded: ${_getUploadDate(filePath)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
+                    document.sDocumentType ?? 'Document',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: primaryBlue,
                     ),
                   ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _getFileName(filePath),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  if (_getUploadDate(filePath).isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      'Uploaded: ${_getUploadDate(filePath)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
