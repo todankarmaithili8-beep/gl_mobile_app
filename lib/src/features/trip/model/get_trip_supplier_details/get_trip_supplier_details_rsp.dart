@@ -27,7 +27,10 @@ class TripSupplierStatus {
   final int? jStatusCode;
   final String? sResponseText;
 
-  TripSupplierStatus({this.jStatusCode, this.sResponseText});
+  TripSupplierStatus({
+    this.jStatusCode,
+    this.sResponseText,
+  });
 
   factory TripSupplierStatus.fromJson(Map<String, dynamic> json) =>
       _$TripSupplierStatusFromJson(json);
@@ -56,6 +59,20 @@ class TripSupplierDetailModel {
   final String? sPickupStartTime;
   final String? sDepartureTime;
   final String? sPickupEnd;
+  final String? sMobileNumber;
+  final String? sPhoneNumber;
+  final String? sAddress;
+  final String? sGeoLocationJSON;
+  final String? sGeofencing;
+  final String? sPincode;
+  final String? suidRegion;
+  final String? sRegion;
+  final String? suidCity;
+  final String? sCity;
+  final String? suidState;
+  final String? sState;
+  final String? sCountryCode;
+  final String? sCountryName;
 
   TripSupplierDetailModel({
     this.suidTripSupplierDetails,
@@ -77,6 +94,20 @@ class TripSupplierDetailModel {
     this.sPickupStartTime,
     this.sDepartureTime,
     this.sPickupEnd,
+    this.sMobileNumber,
+    this.sPhoneNumber,
+    this.sAddress,
+    this.sGeoLocationJSON,
+    this.sGeofencing,
+    this.sPincode,
+    this.suidRegion,
+    this.sRegion,
+    this.suidCity,
+    this.sCity,
+    this.suidState,
+    this.sState,
+    this.sCountryCode,
+    this.sCountryName,
   });
 
   factory TripSupplierDetailModel.fromJson(Map<String, dynamic> json) =>

@@ -500,15 +500,30 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  (supplier.sSupplierName?.isNotEmpty ?? false)
-                      ? supplier.sSupplierName!
-                      : '--',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: TripDetailsScreen.primaryBlue,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (supplier.sSupplierName?.isNotEmpty ?? false)
+                          ? supplier.sSupplierName!
+                          : '--',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: TripDetailsScreen.primaryBlue,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      (supplier.sAddress?.isNotEmpty ?? false)
+                          ? supplier.sAddress!
+                          : '--',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
