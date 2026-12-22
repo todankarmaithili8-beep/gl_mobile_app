@@ -29,6 +29,7 @@ class FileUploadBloc extends Bloc<FileUploadEvent, FileUploadState> {
         sTimeZone: event.sTimeZone,
       );
 
+
       if (response.status?.jStatusCode == 0 &&
           (response.filePathList?.isNotEmpty ?? false)) {
         emit(FileUploadSuccess(response));

@@ -1,3 +1,6 @@
+
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -11,20 +14,34 @@ class GetAllTripPlansAndTripsBloc
   final ApiRepository _apiRepository;
 
   GetAllTripPlansAndTripsBloc(this._apiRepository)
-    : super(const GetAllTripPlansAndTripsInitial()) {
+      : super(const GetAllTripPlansAndTripsInitial()) {
     on<GetAllTripPlansAndTripsRequested>(_onRequested);
   }
 
   Future<void> _onRequested(
-    GetAllTripPlansAndTripsRequested event,
-    Emitter<GetAllTripPlansAndTripsState> emit,
-  ) async {
+      GetAllTripPlansAndTripsRequested event,
+      Emitter<GetAllTripPlansAndTripsState> emit,
+      ) async {
     emit(const GetAllTripPlansAndTripsLoading());
 
     try {
       print('Trip API: Request started');
       print('Trip API Session empty: ${event.suidSession.isEmpty}');
       print('Trip API Session length: ${event.suidSession.length}');
+      print('Trip API Selected Date: ${event.selectedDate}');
+
+      // Selected date filter
+      final String? sFilter = event.selectedDate == null
+          ? null
+          : jsonEncode([
+        {
+          'sKey': 'sSelectedDate',
+          'sValue': event.selectedDate,
+          'liValue': null,
+        }
+      ]);
+
+      print('Trip API sFilter: $sFilter');
 
       final response = await _apiRepository.getAllTripPlansAndTrips(
         suidSession: event.suidSession,
@@ -34,6 +51,7 @@ class GetAllTripPlansAndTripsBloc
         fWithOutDispatched: 'false',
         sTag: 'MilkRun',
         sTimeZone: DateTime.now().timeZoneName,
+        sFilter: sFilter,
       );
 
       print('Trip API: Request completed');
@@ -62,10 +80,13 @@ class GetAllTripPlansAndTripsBloc
       emit(
         GetAllTripPlansAndTripsFailure(
           'Trip request failed (${e.response?.statusCode ?? 'unknown'}): '
-          '${e.response?.data ?? e.message ?? 'Unknown error'}',
+              '${e.response?.data ?? e.message ?? 'Unknown error'}',
         ),
       );
     } catch (e, stackTrace) {
+      print('TRIP API GENERAL ERROR: $e');
+      print('TRIP API STACKTRACE: $stackTrace');
+
       emit(GetAllTripPlansAndTripsFailure(e.toString()));
     }
   }

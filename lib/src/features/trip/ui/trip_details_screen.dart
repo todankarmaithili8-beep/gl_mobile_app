@@ -1,22 +1,29 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart' as file_picker;
-import 'package:gl_mobile_app/src/features/trip/ui/view_supplier_details_screen.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_state.dart';
+
+import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
+import 'package:gl_mobile_app/src/features/trip/ui/skip_supplier_screen.dart';
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
+import 'package:gl_mobile_app/src/features/trip/ui/view_supplier_details_screen.dart';
 
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
 import 'package:gl_mobile_app/src/features/trip/model/supplier_document_mapping/add_or_update_supplier_document_mapping_req.dart';
+import 'package:gl_mobile_app/src/features/trip/model/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_req.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/get_trip_supplier_details/get_trip_supplier_details_state.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_state.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_bloc.dart';
@@ -38,7 +45,6 @@ enum TripAction {
   pickupEnd(8);
 
   const TripAction(this.value);
-
   final int value;
 }
 
@@ -52,10 +58,15 @@ class TripDetailsScreen extends StatefulWidget {
   final String vehicleNo;
   final Map<String, dynamic> tripActionEnums;
   final bool isTripStarted;
+  final bool isTripEnded;
+  final DateTime? dtActualStart;
+  final DateTime? dtActualEnd;
+
+  final Function({required int action}) onTripAction;
 
   final Function({
-    required String supplierDetailsId,
-    required int action,
+  required String supplierDetailsId,
+  required int action,
   }) onSupplierAction;
 
   const TripDetailsScreen({
@@ -69,7 +80,11 @@ class TripDetailsScreen extends StatefulWidget {
     required this.vehicleNo,
     required this.tripActionEnums,
     required this.isTripStarted,
+    required this.isTripEnded,
+    this.dtActualStart,
+    this.dtActualEnd,
     required this.onSupplierAction,
+    required this.onTripAction,
   });
 
   static const Color primaryBlue = Color(0xFF10466B);
@@ -81,57 +96,32 @@ class TripDetailsScreen extends StatefulWidget {
 }
 
 class _TripDetailsScreenState extends State<TripDetailsScreen> {
-  final Set<String> _loadingActions = {};
+  late bool _localIsTripStarted;
+  late bool _localIsTripEnded;
 
-  bool _isSupplierActionPending = false;
+  DateTime? _localDtActualStart;
+  DateTime? _localDtActualEnd;
 
-  String _actionKey(String supplierDetailsId, int action) {
-    return '${supplierDetailsId}_$action';
-  }
+  int? _pendingAction;
 
-  bool _isActionLoading(String supplierDetailsId, int action) {
-    return _loadingActions.contains(
-      _actionKey(supplierDetailsId, action),
-    );
-  }
+  bool _isLastActionPickup = true;
+  bool _isRefreshing = false;
 
-  void _startSupplierAction({
-    required String supplierDetailsId,
-    required int action,
-  }) {
-    if (!mounted) return;
-
-    final key = _actionKey(supplierDetailsId, action);
-
-    if (_loadingActions.contains(key)) return;
-
-    setState(() {
-      _loadingActions.add(key);
-      _isSupplierActionPending = true;
-    });
-
-    try {
-      widget.onSupplierAction(
-        supplierDetailsId: supplierDetailsId,
-        action: action,
-      );
-    } catch (e) {
-      _clearActionLoaders();
-    }
-  }
-
-  void _clearActionLoaders() {
-    if (!mounted) return;
-
-    setState(() {
-      _loadingActions.clear();
-      _isSupplierActionPending = false;
-    });
-  }
+  // Local skip state. API integration can be added later.
+  final Set<String> _skippedSupplierIds = {};
 
   @override
   void initState() {
     super.initState();
+
+    _localIsTripStarted = widget.isTripStarted;
+    _localIsTripEnded = widget.isTripEnded;
+
+    _localDtActualStart = widget.dtActualStart ??
+        (widget.isTripStarted ? DateTime.now() : null);
+
+    _localDtActualEnd = widget.dtActualEnd ??
+        (widget.isTripEnded ? DateTime.now() : null);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -139,12 +129,513 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     });
   }
 
+  @override
+  void didUpdateWidget(covariant TripDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.isTripStarted != widget.isTripStarted) {
+      _localIsTripStarted = widget.isTripStarted;
+    }
+
+    if (oldWidget.isTripEnded != widget.isTripEnded) {
+      _localIsTripEnded = widget.isTripEnded;
+    }
+
+    if (oldWidget.dtActualStart != widget.dtActualStart) {
+      _localDtActualStart = widget.dtActualStart;
+    }
+
+    if (oldWidget.dtActualEnd != widget.dtActualEnd) {
+      _localDtActualEnd = widget.dtActualEnd;
+    }
+  }
+
+  Future<void> _handleSkipSupplier(
+      TripSupplierDetailModel supplier,
+      ) async {
+    final supplierDetailsId =
+        supplier.suidTripSupplierDetails?.trim() ?? '';
+
+    if (supplierDetailsId.isEmpty) return;
+
+    if (_skippedSupplierIds.contains(supplierDetailsId)) {
+      return;
+    }
+
+    final reason = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SkipSupplierScreen(
+          supplierName: supplier.sSupplierName ?? '',
+        ),
+      ),
+    );
+
+    if (!mounted || reason == null || reason.trim().isEmpty) {
+      return;
+    }
+
+    setState(() {
+      _skippedSupplierIds.add(supplierDetailsId);
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Supplier skipped successfully'),
+        backgroundColor: TripDetailsScreen.primaryBlue,
+      ),
+    );
+  }
+
+  Future<void>
+
+  _handleTripAction(int action) async {
+
+    if (!mounted) return;
+
+    if (_localIsTripEnded || _localDtActualEnd != null) {
+      return;
+    }
+
+    _pendingAction = action;
+
+    try {
+      final sessionId = await SessionManager.getSession();
+
+
+      if (!mounted) return;
+
+      if (sessionId == null || sessionId.isEmpty) {
+        _pendingAction = null;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Session not found. Please login again.'),
+          ),
+        );
+
+        return;
+      }
+
+      String? supplierDetailsId;
+
+      final supplierState =
+          context.read<GetTripSupplierDetailsBloc>().state;
+
+      if (supplierState is GetTripSupplierDetailsSuccess &&
+          supplierState.supplierDetails.isNotEmpty) {
+        supplierDetailsId = supplierState
+            .supplierDetails.first.suidTripSupplierDetails
+            ?.trim();
+      }
+
+      if (supplierDetailsId == null || supplierDetailsId.isEmpty) {
+        _pendingAction = null;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Supplier details not loaded yet. Please wait or refresh.',
+            ),
+          ),
+        );
+
+        return;
+      }
+
+      final tripStartedValue =
+      _getEnumValue(widget.tripActionEnums['BIT_TRIPSTARTED']);
+
+      final tripEndValue =
+      _getEnumValue(widget.tripActionEnums['BIT_TRIPEND']);
+
+      final isTripStart = action == tripStartedValue;
+      final isTripEnd = action == tripEndValue;
+      if (isTripEnd) {
+        final supplierState =
+            context.read<GetTripSupplierDetailsBloc>().state;
+
+        if (supplierState is! GetTripSupplierDetailsSuccess ||
+            supplierState.supplierDetails.isEmpty) {
+          _pendingAction = null;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Supplier details not loaded.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+
+          return;
+        }
+
+        final suppliers = supplierState.supplierDetails;
+
+        final hasCompletedPickup = suppliers.any((supplier) =>
+        supplier.bPickup == true &&
+            supplier.dtArrivalStart != null &&
+            supplier.dtPickupStart != null &&
+            supplier.dtDeparture != null &&
+            supplier.dtPickupEnd != null);
+
+        final hasCompletedDrop = suppliers.any((supplier) =>
+        supplier.bPickup == false &&
+            supplier.dtArrivalStart != null &&
+            supplier.dtPickupStart != null &&
+            supplier.dtDeparture != null &&
+            supplier.dtPickupEnd != null);
+
+        if (!hasCompletedPickup || !hasCompletedDrop) {
+          _pendingAction = null;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Complete at least one Pickup and one Drop before ending the trip.'
+               ),
+              backgroundColor: Colors.red,
+            ),
+          );
+
+          return;
+        }
+      }
+
+      final currentTime = DateTime.now().toUtc().toIso8601String();
+
+      final request = UpdateTripAndSupplierPickupReq(
+        sTag: 'TripActivity',
+        sTimeZone: 'Asia/Kolkata',
+        suidSession: sessionId,
+        suidTrip: widget.tripId,
+        jTripAction: action,
+        dtActualStart: isTripStart ? currentTime : null,
+        dtActualEnd: isTripEnd ? currentTime : null,
+        suidTripSupplierDetails: supplierDetailsId,
+      );
+
+      context.read<UpdateTripAndSupplierPickupBloc>().add(
+        UpdateTripAndSupplierPickupRequested(
+          request: request,
+        ),
+      );
+    } catch (e) {
+      _pendingAction = null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Trip action failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _startSupplierAction({
+    required TripSupplierDetailModel supplier,
+    required int action,
+  }) async {
+    if (!mounted) return;
+
+    if (_localIsTripEnded || _localDtActualEnd != null) {
+      return;
+    }
+
+    final supplierDetailsId =
+        supplier.suidTripSupplierDetails?.trim() ?? '';
+
+    if (supplierDetailsId.isEmpty) return;
+
+    // Skipped supplier can still perform Pickup Start / Pickup End.
+
+    _pendingAction = action;
+    _isLastActionPickup = supplier.bPickup == true;
+
+    try {
+      final sessionId = await SessionManager.getSession();
+
+      if (!mounted) return;
+
+      if (sessionId == null || sessionId.isEmpty) {
+        _pendingAction = null;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Session not found. Please login again.'),
+          ),
+        );
+
+        return;
+      }
+
+      final pickupStartValue =
+      _getEnumValue(widget.tripActionEnums['BIT_PICKUPSTART']);
+
+      final pickupEndValue =
+      _getEnumValue(widget.tripActionEnums['BIT_PICKUPEND']);
+
+      final isPickupStart = action == pickupStartValue;
+      final isPickupEnd = action == pickupEndValue;
+
+      final currentTime = DateTime.now().toUtc().toIso8601String();
+
+      final request = UpdateTripAndSupplierPickupReq(
+        sTag: 'TripActivity',
+        sTimeZone: 'Asia/Kolkata',
+        suidSession: sessionId,
+        suidTrip: widget.tripId,
+        jTripAction: action,
+        suidTripSupplierDetails: supplierDetailsId,
+        dtArrivalStart: isPickupStart
+            ? currentTime
+            : supplier.dtArrivalStart?.toIso8601String(),
+        dtPickupStart: isPickupStart
+            ? currentTime
+            : supplier.dtPickupStart?.toIso8601String(),
+        dtDeparture: isPickupEnd ? currentTime : null,
+        dtPickupEnd: isPickupEnd ? currentTime : null,
+      );
+
+      context.read<UpdateTripAndSupplierPickupBloc>().add(
+        UpdateTripAndSupplierPickupRequested(
+          request: request,
+        ),
+      );
+    } catch (e) {
+      _pendingAction = null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Supplier action failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   void _retrySupplierDetails() {
     if (!mounted) return;
 
     context.read<GetTripSupplierDetailsBloc>().add(
-      FetchTripSupplierDetails(suidTrip: widget.tripId),
+      FetchTripSupplierDetails(
+        suidTrip: widget.tripId,
+      ),
     );
+  }
+
+  Future<void> _showDelayReasonDropdown() async {
+    final sessionId = await SessionManager.getSession();
+
+    if (!mounted) return;
+
+    if (sessionId == null || sessionId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Session not found. Please login again.'),
+        ),
+      );
+      return;
+    }
+
+    context.read<GetAllPickupDropDelayReasonsBloc>().add(
+      FetchPickupDropDelayReasonsEvent(
+        request: GetAllPickupDropDelayReasonsReq(
+          sTag: '',
+          sTimeZone: 'Asia/Kolkata',
+          suidSession: sessionId,
+          fPagination: false,
+          sFilter: '',
+          jPageNumber: 1,
+          jCount: 100,
+          sSorting: '',
+          fWithOutDispatched: true,
+        ),
+      ),
+    );
+
+    String? selectedDelayReasonId;
+    String? selectedReasonForDelay;
+    String? selectedType;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              title: const Text('Delay Details'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: BlocBuilder<
+                    GetAllPickupDropDelayReasonsBloc,
+                    GetAllPickupDropDelayReasonsState>(
+                  builder: (context, state) {
+                    if (state is GetAllPickupDropDelayReasonsLoading) {
+                      return const SizedBox(
+                        height: 60,
+                        child: Center(
+                          child: CircularProgressIndicator(),
+                        ),
+                      );
+                    }
+
+                    if (state is GetAllPickupDropDelayReasonsFailure) {
+                      return Text(state.message);
+                    }
+
+                    if (state is GetAllPickupDropDelayReasonsSuccess) {
+                      final reasons = state.response.data ?? [];
+
+                      if (reasons.isEmpty) {
+                        return const Text('No delay reasons available');
+                      }
+
+                      final delayReasonOptions = reasons
+                          .where((item) =>
+                      item.suidPickupDropDelayReason?.isNotEmpty == true)
+                          .toList();
+
+                      final reasonForDelayOptions = reasons
+                          .map((item) => item.sReasonforDelay ?? '')
+                          .where((value) => value.isNotEmpty)
+                          .toSet()
+                          .toList();
+
+                      final typeOptions = reasons
+                          .map((item) => item.sType ?? '')
+                          .where((value) => value.isNotEmpty)
+                          .toSet()
+                          .toList();
+
+                      return SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Pickup / Drop Delay Reason',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                hintText: 'Select Delay Reason',
+                              ),
+                              items: delayReasonOptions.map((item) {
+                                return DropdownMenuItem<String>(
+                                  value: item.suidPickupDropDelayReason,
+                                  child: Text(
+                                    item.sPickupDropDelayReason ?? '',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                setDialogState(() {
+                                  selectedDelayReasonId = value;
+                                });
+                              },
+                            ),
+
+                            const SizedBox(height: 18),
+
+                            const Text(
+                              'Reason for Delay',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                hintText: 'Select Reason for Delay',
+                              ),
+                              items: reasonForDelayOptions.map((value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Text(value),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                setDialogState(() {
+                                  selectedReasonForDelay = value;
+                                });
+                              },
+                            ),
+
+                            const SizedBox(height: 18),
+
+                            const Text(
+                              'Type',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+
+                            DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                hintText: 'Select Type',
+                              ),
+                              items: typeOptions.map((value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Text(value),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                setDialogState(() {
+                                  selectedType = value;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return const Text('Loading delay reasons...');
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    debugPrint('Delay Reason ID: $selectedDelayReasonId');
+                    debugPrint('Reason for Delay: $selectedReasonForDelay');
+                    debugPrint('Type: $selectedType');
+
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Close'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+
+  void _triggerRefreshWithTimeout() {
+    if (!mounted) return;
+
+    setState(() {
+      _isRefreshing = true;
+    });
+
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && _isRefreshing) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    });
   }
 
   int? _getEnumValue(dynamic value) {
@@ -155,221 +646,308 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: TripDetailsScreen.pageBackground,
-      appBar: AppBar(
-        backgroundColor: TripDetailsScreen.primaryBlue,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Trip Details',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _retrySupplierDetails,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh Pickup Status',
-          ),
-        ],
-      ),
-      body: BlocListener<
-          UpdateTripAndSupplierPickupBloc,
-          UpdateTripAndSupplierPickupState>(
-        listener: (context, state) {
-          if (state is UpdateTripAndSupplierPickupSuccess) {
-            if (!_isSupplierActionPending) return;
-
-            _clearActionLoaders();
-
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  state.response.status?.sResponseText ??
-                      'Trip updated successfully',
-                ),
-                backgroundColor: Colors.green,
+        backgroundColor: TripDetailsScreen.pageBackground,
+        appBar: AppBar(
+            backgroundColor: TripDetailsScreen.primaryBlue,
+            foregroundColor: Colors.white,
+            title: const Text(
+              'Trip Details',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
               ),
-            );
-
-            _retrySupplierDetails();
-          }
-
-          if (state is UpdateTripAndSupplierPickupFailure) {
-            if (!_isSupplierActionPending) return;
-
-            _clearActionLoaders();
-
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        },
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTripNumberCard(),
-              const SizedBox(height: 22),
-
-              const Text(
-                'Trip Information',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: TripDetailsScreen.primaryBlue,
+            ),
+          actions: [
+            if (_isRefreshing)
+              const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 ),
               ),
+            IconButton(
+              onPressed: _retrySupplierDetails,
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh Pickup Status',
+            ),
+          ],
+    ),
+    body: MultiBlocListener(
+    listeners: [
+    BlocListener<
+    GetTripSupplierDetailsBloc,
+    GetTripSupplierDetailsState>(
+    listener: (context, state) {
+    if (_isRefreshing &&
+    (state is GetTripSupplierDetailsSuccess ||
+    state is GetTripSupplierDetailsFailure)) {
+    setState(() {
+    _isRefreshing = false;
+    });
+    }
+    },
+    ),
+    BlocListener<
+    UpdateTripAndSupplierPickupBloc,
+    UpdateTripAndSupplierPickupState>(
+    listener: (context, state) {
+    if (state is UpdateTripAndSupplierPickupSuccess) {
+    final completedAction = _pendingAction;
+    _pendingAction = null;
 
-              const SizedBox(height: 12),
+    final startAction = _getEnumValue(
+    widget.tripActionEnums['BIT_PICKUPSTART'],
+    );
 
-              _buildDetailCard(
-                icon: Icons.location_on_outlined,
-                title: 'Location',
-                value: widget.location,
-              ),
+    final endAction = _getEnumValue(
+    widget.tripActionEnums['BIT_PICKUPEND'],
+    );
 
-              _buildDetailCard(
-                icon: Icons.access_time,
-                title: 'Start Time',
-                value: widget.startTime,
-              ),
+    final startTrip = _getEnumValue(
+    widget.tripActionEnums['BIT_TRIPSTARTED'],
+    );
 
-              _buildDetailCard(
-                icon: Icons.timer_outlined,
-                title: 'Estimated Time',
-                value: _formatExpectedEndTime(
-                  widget.dtExpectedEndTime,
-                ),
-              ),
+    final endTrip = _getEnumValue(
+    widget.tripActionEnums['BIT_TRIPEND'],
+    );
 
-              _buildDetailCard(
-                icon: Icons.local_shipping_outlined,
-                title: 'Vehicle Number',
-                value: widget.vehicleNo,
-              ),
+    setState(() {
+    if (completedAction == startTrip) {
+    _localIsTripStarted = true;
+    _localDtActualStart = DateTime.now();
+    } else if (completedAction == endTrip) {
+    _localIsTripStarted = true;
+    _localIsTripEnded = true;
+    _localDtActualEnd = DateTime.now();
+    }
+    });
 
-              const SizedBox(height: 12),
+    String message = 'Action completed successfully';
 
-              const Text(
-                'Supplier Information',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: TripDetailsScreen.primaryBlue,
-                ),
-              ),
+    if (completedAction == startAction) {
+    message = _isLastActionPickup
+    ? 'Pickup Started Successfully'
+        : 'Drop Started Successfully';
+    } else if (completedAction == endAction) {
+    message = _isLastActionPickup
+    ? 'Pickup Ended Successfully'
+        : 'Drop Ended Successfully';
+    } else if (completedAction == startTrip) {
+    message = 'Trip Started Successfully';
+    } else if (completedAction == endTrip) {
+    message = 'Trip Ended Successfully';
+    } else {
+    message = state.response.status?.sResponseText ??
+    message;
+    }
 
-              const SizedBox(height: 12),
+    ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+    content: Text(message),
+    backgroundColor: TripDetailsScreen.primaryBlue,
+    ),
+    );
 
-              BlocBuilder<
-                  GetTripSupplierDetailsBloc,
-                  GetTripSupplierDetailsState>(
-                builder: (context, state) {
-                  if (state is GetTripSupplierDetailsLoading) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(25),
-                        child: CircularProgressIndicator(
-                          color: TripDetailsScreen.primaryBlue,
-                        ),
-                      ),
-                    );
-                  }
+    _triggerRefreshWithTimeout();
+    _retrySupplierDetails();
+    }
 
-                  if (state is GetTripSupplierDetailsSuccess) {
-                    final suppliers = state.supplierDetails;
+    if (state is UpdateTripAndSupplierPickupFailure) {
+    _pendingAction = null;
 
-                    if (suppliers.isEmpty) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'No supplier details available',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ),
-                      );
-                    }
+    ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+    content: Text(state.message),
+    backgroundColor: Colors.red,
+    ),
+    );
+    }
+    },
+    ),
+    ],
+    child: SingleChildScrollView(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+    _buildTripNumberCard(),
+    const SizedBox(height: 22),
+    const Text(
+    'Trip Information',
+    style: TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.bold,
+    color: TripDetailsScreen.primaryBlue,
+    ),
+    ),
+    const SizedBox(height: 12),
+    _buildDetailCard(
+    icon: Icons.location_on_outlined,
+    title: 'Location',
+    value: widget.location,
+    ),
+    _buildDetailCard(
+    icon: Icons.access_time,
+    title: 'Estimated Start Time',
+    value: widget.startTime,
+    ),
+    _buildDetailCard(
+    icon: Icons.timer_outlined,
+    title: 'Estimated End Time',
+    value: _formatExpectedEndTime(
+    widget.dtExpectedEndTime,
+    ),
+    ),
+    _buildDetailCard(
+    icon: Icons.local_shipping_outlined,
+    title: 'Vehicle Number',
+    value: widget.vehicleNo,
+    ),
+    const SizedBox(height: 12),
+    const Text(
+    'Supplier Information',
+    style: TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.bold,
+    color: TripDetailsScreen.primaryBlue,
+    ),
+    ),
+    const SizedBox(height: 12),
+    BlocBuilder<
+    GetTripSupplierDetailsBloc,
+    GetTripSupplierDetailsState>(
+    builder: (context, state) {
+    if (state is GetTripSupplierDetailsLoading) {
+    return const Center(
+    child: Padding(
+    padding: EdgeInsets.all(20),
+    child: Text(
+    'Loading supplier details...',
+    style: TextStyle(
+    fontSize: 15,
+    color: TripDetailsScreen.primaryBlue,
+    fontWeight: FontWeight.w500,
+    ),
+    ),
+    ),
+    );
+    }
 
-                    return Column(
-                      children: List.generate(
-                        suppliers.length,
-                        (index) => _buildSupplierCard(
-                          suppliers[index],
-                          index + 1,
-                        ),
-                      ),
-                    );
-                  }
+    if (state is GetTripSupplierDetailsSuccess) {
+    final suppliers = state.supplierDetails;
 
-                  if (state is GetTripSupplierDetailsFailure) {
-                    return Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.red.shade200,
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.error_outline,
-                            color: Colors.red,
-                            size: 35,
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Unable to load supplier details',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            state.message,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.black54,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            onPressed: _retrySupplierDetails,
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
+    if (suppliers.isEmpty) {
+    return const Center(
+    child: Padding(
+    padding: EdgeInsets.all(20),
+    child: Text(
+    'No supplier details available',
+    style: TextStyle(
+    fontSize: 15,
+    color: Colors.black54,
+    ),
+    ),
+    ),
+    );
+    }
 
-                  return const Center(
-                    child: Text('Supplier details not loaded'),
-                  );
-                },
-              ),
+    return Column(
+    children: List.generate(
+    suppliers.length,
+    (index) => _buildSupplierCard(
 
-              const SizedBox(height: 20),
-            ],
-          ),
-        ),
-      ),
+    suppliers[index],
+    index + 1,
+    suppliers,
+    ),
+    ),
+    );
+    }
+
+
+    if (state is GetTripSupplierDetailsFailure) {
+    return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(
+    color: Colors.red.shade200,
+    ),
+    ),
+    child: Column(
+    children: [
+    const Icon(
+    Icons.error_outline,
+    color: Colors.red,
+    size: 35,
+    ),
+    const SizedBox(height: 8),
+    const Text(
+    'Unable to load supplier details',
+    style: TextStyle(
+    fontWeight: FontWeight.bold,
+    fontSize: 16,
+    ),
+    ),
+    const SizedBox(height: 5),
+    Text(
+    state.message,
+    textAlign: TextAlign.center,
+    style: const TextStyle(
+    color: Colors.black54,
+    ),
+    ),
+    const SizedBox(height: 12),
+    ElevatedButton(
+    onPressed: _retrySupplierDetails,
+    child: const Text('Retry'),
+    ),
+    ],
+    ),
+    );
+    }
+
+    return const Center(
+    child: Text('Supplier details not loaded'),
+    );
+    },
+    ),
+    const SizedBox(height: 20),
+    ],
+    ),
+    ),
+    ),
     );
   }
 
   Widget _buildTripNumberCard() {
+    final isCompleted =
+        _localDtActualEnd != null || _localIsTripEnded;
+
+    final isNotStarted =
+        (_localDtActualStart == null && !_localIsTripStarted) &&
+            !isCompleted;
+
+    final buttonText = isCompleted
+        ? 'Completed'
+        : isNotStarted
+        ? 'Start Trip'
+        : 'End Trip';
+
+    final actionKey = isNotStarted
+        ? 'BIT_TRIPSTARTED'
+        : 'BIT_TRIPEND';
+
+    final buttonAction =
+    _getEnumValue(widget.tripActionEnums[actionKey]);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -381,42 +959,76 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
           width: 1.5,
         ),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'TRIP NUMBER',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.black54,
-              fontWeight: FontWeight.w600,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TRIP NUMBER',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.tripNo,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: TripDetailsScreen.primaryBlue,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5F0F8),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    isCompleted
+                        ? 'Completed'
+                        : !isNotStarted
+                        ? 'Trip Started'
+                        : widget.status,
+                    style: const TextStyle(
+                      color: TripDetailsScreen.primaryBlue,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            widget.tripNo,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: TripDetailsScreen.primaryBlue,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 8,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE5F0F8),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              widget.status,
-              style: const TextStyle(
-                color: TripDetailsScreen.primaryBlue,
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 125,
+            child: ElevatedButton.icon(
+              onPressed: isCompleted || buttonAction == null
+                  ? null
+                  : () => _handleTripAction(buttonAction),
+              icon: Icon(
+                !isNotStarted ? Icons.stop : Icons.play_arrow,
+              ),
+              label: Text(buttonText),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: !isNotStarted
+                    ? TripDetailsScreen.cardGreen
+                    : TripDetailsScreen.primaryBlue,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 12,
+                ),
               ),
             ),
           ),
@@ -426,51 +1038,131 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   }
 
   Widget _buildSupplierCard(
-    TripSupplierDetailModel supplier,
-    int index,
-  ) {
+
+      TripSupplierDetailModel supplier,
+      int index,
+      List<TripSupplierDetailModel> allSuppliers,
+      ) {
+    final int supplierPickupStatus =
+        int.tryParse(supplier.jSupplierPickupstatus?.toString() ?? '0') ?? 0;
+
+    final bool isDelayed = supplierPickupStatus == 32;
     final isPickup = supplier.bPickup == true;
+
 
     final supplierDetailsId =
         supplier.suidTripSupplierDetails?.trim() ?? '';
 
-    final startAction = _getEnumValue(
-      widget.tripActionEnums['BIT_PICKUPSTART'],
-    );
+    final isSkipped = _skippedSupplierIds.contains(supplierDetailsId);
 
-    final endAction = _getEnumValue(
-      widget.tripActionEnums['BIT_PICKUPEND'],
-    );
+    final startAction =
+    _getEnumValue(widget.tripActionEnums['BIT_PICKUPSTART']);
+
+    final endAction =
+    _getEnumValue(widget.tripActionEnums['BIT_PICKUPEND']);
 
     final actionLabel = isPickup ? 'Pickup' : 'Drop';
 
     final hasStarted =
         supplier.dtArrivalStart != null &&
-        supplier.dtPickupStart != null;
+            supplier.dtPickupStart != null;
 
     final hasEnded =
         supplier.dtDeparture != null &&
-        supplier.dtPickupEnd != null;
+            supplier.dtPickupEnd != null;
+
+    final arePreviousSuppliersCompleted =
+    allSuppliers.take(index - 1).every((item) {
+      final itemId = item.suidTripSupplierDetails?.trim() ?? '';
+
+      if (_skippedSupplierIds.contains(itemId)) {
+        return true;
+      }
+
+      final started =
+          item.dtArrivalStart != null && item.dtPickupStart != null;
+
+      final ended =
+          item.dtDeparture != null && item.dtPickupEnd != null;
+
+      return started && ended;
+    });
+
+    final isAnySupplierInProgress = allSuppliers.any((item) {
+      final itemId = item.suidTripSupplierDetails?.trim() ?? '';
+
+      if (_skippedSupplierIds.contains(itemId)) {
+        return false;
+      }
+
+      final started =
+          item.dtArrivalStart != null && item.dtPickupStart != null;
+
+      final ended =
+          item.dtDeparture != null && item.dtPickupEnd != null;
+
+      return started && !ended;
+    });
+
+    final isTripActive =
+        (_localIsTripStarted || _localDtActualStart != null) &&
+            !_localIsTripEnded &&
+            _localDtActualEnd == null;
 
     final canStart =
-        widget.isTripStarted &&
-        !hasStarted &&
-        !hasEnded &&
-        supplierDetailsId.isNotEmpty &&
-        startAction != null;
+        isTripActive &&
+            supplierDetailsId.isNotEmpty &&
+            !hasStarted &&
+            !hasEnded &&
+            startAction != null &&
+            (isSkipped ||
+                (arePreviousSuppliersCompleted &&
+                    !isAnySupplierInProgress));
 
     final canEnd =
-        widget.isTripStarted &&
-        hasStarted &&
-        !hasEnded &&
-        supplierDetailsId.isNotEmpty &&
-        endAction != null;
+        isTripActive &&
+            supplierDetailsId.isNotEmpty &&
+            hasStarted &&
+            !hasEnded &&
+            endAction != null &&
+            (isSkipped || arePreviousSuppliersCompleted);
 
-    final isStartLoading = startAction != null &&
-        _isActionLoading(supplierDetailsId, startAction);
+    final canSkip =
+        isPickup &&
+            isTripActive &&
+            arePreviousSuppliersCompleted &&
+            !hasStarted &&
+            !hasEnded &&
+            !isSkipped &&
+            supplierDetailsId.isNotEmpty;
 
-    final isEndLoading = endAction != null &&
-        _isActionLoading(supplierDetailsId, endAction);
+    final buttonAction = !hasStarted
+        ? startAction
+        : !hasEnded
+        ? endAction
+        : null;
+
+    final canPress = hasEnded
+        ? false
+        : !hasStarted
+        ? canStart
+        : canEnd;
+
+    final buttonText = hasEnded
+        ? '$actionLabel Completed'
+        : !hasStarted
+        ? '$actionLabel Start'
+        : '$actionLabel End';
+
+    final buttonIcon = hasEnded
+        ? Icons.done
+        : !hasStarted
+        ? Icons.play_arrow
+        : Icons.stop;
+
+    final buttonColor = !hasStarted
+        ? TripDetailsScreen.primaryBlue
+        : TripDetailsScreen.cardGreen;
 
     return Container(
       width: double.infinity,
@@ -480,31 +1172,34 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
         color: const Color(0xFFFCFDFC),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: TripDetailsScreen.cardGreen,
+          color: isSkipped
+              ? Colors.orange.shade400
+              : TripDetailsScreen.cardGreen,
           width: 1.2,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Supplier name + compact Skip button in top-right.
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '$index',
+                '$index.',
                 style: const TextStyle(
                   fontSize: 18,
                   color: TripDetailsScreen.primaryBlue,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      (supplier.sSupplierName?.isNotEmpty ?? false)
+                      supplier.sSupplierName?.isNotEmpty == true
                           ? supplier.sSupplierName!
                           : '--',
                       style: const TextStyle(
@@ -513,21 +1208,113 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         color: TripDetailsScreen.primaryBlue,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
-                      (supplier.sAddress?.isNotEmpty ?? false)
+                      supplier.sAddress?.isNotEmpty == true
                           ? supplier.sAddress!
                           : '--',
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         color: Colors.black54,
                       ),
                     ),
+                    if (isDelayed) ...[
+                      const SizedBox(height: 6),
+                      InkWell(
+
+                        onTap: _showDelayReasonDropdown,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Delayed',
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(width: 5),
+                              Icon(
+                                Icons.arrow_drop_down,
+                                color: Colors.red,
+                                size: 18,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              if (isPickup)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: SizedBox(
+                    height: 36,
+                    child: OutlinedButton(
+                      onPressed: canSkip
+                          ? () => _handleSkipSupplier(supplier)
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isSkipped
+                            ? Colors.green
+                            : Colors.deepOrange,
+                        side: BorderSide(
+                          color: isSkipped
+                              ? Colors.green
+                              : Colors.deepOrange.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        isSkipped ? 'Skipped' : 'Skip',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
+
+          if (isSkipped) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'Pickup Skipped',
+                style: TextStyle(
+                  color: Colors.deepOrange,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
 
           const SizedBox(height: 14),
 
@@ -594,99 +1381,25 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
           const SizedBox(height: 14),
 
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: canStart && !isStartLoading
-                      ? () => _startSupplierAction(
-                            supplierDetailsId: supplierDetailsId,
-                            action: startAction!,
-                          )
-                      : null,
-                  icon: isStartLoading
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.play_arrow),
-                  label: Text(
-                    isStartLoading
-                        ? 'Please wait...'
-                        : hasStarted
-                            ? '$actionLabel Started'
-                            : '$actionLabel Start',
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: TripDetailsScreen.primaryBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: canEnd && !isEndLoading
-                      ? () => _startSupplierAction(
-                            supplierDetailsId: supplierDetailsId,
-                            action: endAction!,
-                          )
-                      : null,
-                  icon: isEndLoading
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.stop),
-                  label: Text(
-                    isEndLoading
-                        ? 'Please wait...'
-                        : hasEnded
-                            ? '$actionLabel Completed'
-                            : '$actionLabel End',
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: TripDetailsScreen.cardGreen,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: supplierDetailsId.isNotEmpty
-                  ? () => _showUploadDocumentsDialog(
-                        supplierDetailsId,
-                      )
+            child: ElevatedButton.icon(
+              onPressed: canPress && buttonAction != null
+                  ? () => _startSupplierAction(
+                supplier: supplier,
+                action: buttonAction,
+              )
                   : null,
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Upload Documents'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: TripDetailsScreen.primaryBlue,
-                side: const BorderSide(
-                  color: TripDetailsScreen.primaryBlue,
-                ),
+              icon: Icon(buttonIcon),
+              label: Text(buttonText),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: buttonColor,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
           ),
+
           const SizedBox(height: 10),
 
           SizedBox(
@@ -694,16 +1407,18 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             child: OutlinedButton.icon(
               onPressed: supplierDetailsId.isNotEmpty
                   ? () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ViewSupplierDetailsScreen(
-                            supplierDetailsId: supplierDetailsId,
-                            supplierName: supplier.sSupplierName ?? '',
-                          ),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        ViewSupplierDetailsScreen(
+                          supplierDetailsId: supplierDetailsId,
+                          supplierName:
+                          supplier.sSupplierName ?? '',
                         ),
-                      );
-                    }
+                  ),
+                );
+              }
                   : null,
               icon: const Icon(Icons.visibility_outlined),
               label: const Text('View Documents'),
@@ -722,8 +1437,8 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   }
 
   Future<void> _showUploadDocumentsDialog(
-    String supplierDetailsId,
-  ) async {
+      String supplierDetailsId,
+      ) async {
     final sessionId = await SessionManager.getSession();
 
     if (!mounted) return;
@@ -846,12 +1561,12 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         backgroundColor: Colors.red,
                       ),
                     );
+
                     return;
                   }
 
-                  final validPaths = filePaths
-                      .where((path) => path.isNotEmpty)
-                      .toList();
+                  final validPaths =
+                  filePaths.where((path) => path.isNotEmpty).toList();
 
                   if (validPaths.isEmpty) {
                     isUploadSequenceStarted = false;
@@ -862,6 +1577,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         backgroundColor: Colors.red,
                       ),
                     );
+
                     return;
                   }
 
@@ -886,7 +1602,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                 }
               },
             ),
-
             BlocListener<
                 SupplierDocumentMappingBloc,
                 SupplierDocumentMappingState>(
@@ -905,7 +1620,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         state.response.status?.sResponseText ??
                             'Documents uploaded successfully.',
                       ),
-                      backgroundColor: Colors.green,
+                      backgroundColor: TripDetailsScreen.primaryBlue,
                     ),
                   );
                 }
@@ -936,8 +1651,9 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     builder: (context, mappingState) {
                       final isBusy =
                           uploadState is FileUploadLoading ||
-                          mappingState is SupplierDocumentMappingLoading ||
-                          isUploadSequenceStarted;
+                              mappingState
+                              is SupplierDocumentMappingLoading ||
+                              isUploadSequenceStarted;
 
                       return AlertDialog(
                         title: const Text('Upload Documents'),
@@ -954,23 +1670,30 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-
                                 const SizedBox(height: 8),
-
                                 BlocBuilder<
                                     DocumentTypeBloc,
                                     DocumentTypeState>(
                                   builder: (context, state) {
                                     if (state is DocumentTypeLoading) {
-                                      return const Center(
-                                        child: CircularProgressIndicator(),
+                                      return const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        child: Text(
+                                          'Loading document types...',
+                                          style: TextStyle(
+                                            color: TripDetailsScreen
+                                                .primaryBlue,
+                                          ),
+                                        ),
                                       );
                                     }
 
                                     if (state is DocumentTypeFailure) {
                                       return Column(
                                         crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                        CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             state.message,
@@ -985,16 +1708,19 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                                   .add(
                                                 FetchDocumentTypes(
                                                   request:
-                                                      GetAllDocumentTypesReq(
-                                                    suidSession: sessionId,
+                                                  GetAllDocumentTypesReq(
+                                                    suidSession:
+                                                    sessionId,
                                                     sTag: '',
-                                                    sTimeZone: 'Asia/Kolkata',
+                                                    sTimeZone:
+                                                    'Asia/Kolkata',
                                                     fPagination: false,
                                                     sFilter: '',
                                                     jPageNumber: 0,
                                                     jCount: 0,
                                                     sSorting: '',
-                                                    fWithoutDispatched: true,
+                                                    fWithoutDispatched:
+                                                    true,
                                                   ),
                                                 ),
                                               );
@@ -1017,18 +1743,20 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
                                       return DropdownButtonFormField<String>(
                                         value: documentTypes.any(
-                                          (item) =>
-                                              item.suidDocumentType ==
+                                              (item) =>
+                                          item.suidDocumentType ==
                                               selectedDocumentTypeId,
                                         )
                                             ? selectedDocumentTypeId
                                             : null,
                                         isExpanded: true,
-                                        decoration: const InputDecoration(
+                                        decoration:
+                                        const InputDecoration(
                                           border: OutlineInputBorder(),
-                                          hintText: 'Select Document Type',
+                                          hintText:
+                                          'Select Document Type',
                                           contentPadding:
-                                              EdgeInsets.symmetric(
+                                          EdgeInsets.symmetric(
                                             horizontal: 12,
                                             vertical: 10,
                                           ),
@@ -1036,31 +1764,31 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                         items: documentTypes
                                             .where(
                                               (item) =>
-                                                  item.suidDocumentType !=
-                                                      null &&
-                                                  item.suidDocumentType!
-                                                      .isNotEmpty,
-                                            )
+                                          item.suidDocumentType
+                                              ?.isNotEmpty ??
+                                              false,
+                                        )
                                             .map(
                                               (item) =>
-                                                  DropdownMenuItem<String>(
-                                                value: item.suidDocumentType,
+                                              DropdownMenuItem<String>(
+                                                value:
+                                                item.suidDocumentType,
                                                 child: Text(
                                                   item.sDocumentType ?? '',
                                                   overflow:
-                                                      TextOverflow.ellipsis,
+                                                  TextOverflow.ellipsis,
                                                 ),
                                               ),
-                                            )
+                                        )
                                             .toList(),
                                         onChanged: isBusy
                                             ? null
                                             : (value) {
-                                                setDialogState(() {
-                                                  selectedDocumentTypeId =
-                                                      value;
-                                                });
-                                              },
+                                          setDialogState(() {
+                                            selectedDocumentTypeId =
+                                                value;
+                                          });
+                                        },
                                       );
                                     }
 
@@ -1069,183 +1797,175 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                     );
                                   },
                                 ),
-
                                 const SizedBox(height: 20),
-
                                 const Text(
                                   'Select Files',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-
                                 const SizedBox(height: 8),
-
-                                // BROWSE MULTIPLE FILES
                                 SizedBox(
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
                                     onPressed: isBusy
                                         ? null
                                         : () async {
-                                            final result =
-                                                await file_picker.FilePicker
-                                                    .pickFiles(
-                                              type: file_picker.FileType.custom,
-                                              allowedExtensions: [
-                                                'pdf',
-                                                'jpg',
-                                                'jpeg',
-                                                'png',
-                                              ],
+                                      final result =
+                                      await file_picker.FilePicker
+                                          .pickFiles(
+                                        type: file_picker.FileType.custom,
+                                        allowedExtensions: [
+                                          'pdf',
+                                          'jpg',
+                                          'jpeg',
+                                          'png',
+                                        ],
+                                      );
+
+                                      if (!mounted) return;
+
+                                      if (result != null && result.isNotEmpty) {
+                                        setDialogState(() {
+                                          for (final pickedFile in result) {
+                                            if (pickedFile.path == null) {
+                                              continue;
+                                            }
+
+                                            final alreadyAdded =
+                                            selectedFiles.any(
+                                                  (file) =>
+                                              file.path ==
+                                                  pickedFile.path,
                                             );
 
-                                            if (!mounted) return;
-
-                                            if (result.isNotEmpty) {
-                                              setDialogState(() {
-                                                for (final pickedFile
-                                                    in result) {
-                                                  if (pickedFile.path == null) {
-                                                    continue;
-                                                  }
-
-                                                  final alreadyAdded =
-                                                      selectedFiles.any(
-                                                    (file) =>
-                                                        file.path ==
-                                                        pickedFile.path,
-                                                  );
-
-                                                  if (!alreadyAdded) {
-                                                    selectedFiles.add(
-                                                      File(pickedFile.path!),
-                                                    );
-                                                    selectedFileNames.add(
-                                                      pickedFile.name,
-                                                    );
-                                                  }
-                                                }
-                                              });
+                                            if (!alreadyAdded) {
+                                              selectedFiles.add(
+                                                File(pickedFile.path!),
+                                              );
+                                              selectedFileNames.add(
+                                                pickedFile.name,
+                                              );
                                             }
-                                          },
+                                          }
+                                        });
+                                      }
+                                    },
                                     icon: const Icon(Icons.folder_open),
                                     label: const Text('Browse Files'),
                                   ),
                                 ),
-
                                 const SizedBox(height: 10),
-
-
-
-                                // CAMERA AND GALLERY
                                 SizedBox(
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
                                     onPressed: isBusy
                                         ? null
                                         : () async {
-                                            final source =
-                                                await showModalBottomSheet<
-                                                    ImageSource>(
-                                              context: dialogContext,
-                                              builder: (bottomSheetContext) {
-                                                return SafeArea(
-                                                  child: Wrap(
-                                                    children: [
-                                                      ListTile(
-                                                        leading: const Icon(
-                                                          Icons.camera_alt,
-                                                        ),
-                                                        title: const Text(
-                                                          'Open Camera',
-                                                        ),
-                                                        onTap: () {
-                                                          Navigator.pop(
-                                                            bottomSheetContext,
-                                                            ImageSource.camera,
-                                                          );
-                                                        },
-                                                      ),
-                                                      ListTile(
-                                                        leading: const Icon(
-                                                          Icons.photo_library,
-                                                        ),
-                                                        title: const Text(
-                                                          'Photos',
-                                                        ),
-                                                        onTap: () {
-                                                          Navigator.pop(
-                                                            bottomSheetContext,
-                                                            ImageSource.gallery,
-                                                          );
-                                                        },
-                                                      ),
-                                                    ],
+                                      final source =
+                                      await showModalBottomSheet<
+                                          ImageSource>(
+                                        context: dialogContext,
+                                        builder: (bottomSheetContext) {
+                                          return SafeArea(
+                                            child: Wrap(
+                                              children: [
+                                                ListTile(
+                                                  leading: const Icon(
+                                                    Icons.camera_alt,
                                                   ),
-                                                );
-                                              },
-                                            );
-
-                                            if (source == null || !mounted) {
-                                              return;
-                                            }
-
-                                            if (source == ImageSource.gallery) {
-                                              final images = await imagePicker
-                                                  .pickMultiImage();
-
-                                              if (!mounted) return;
-
-                                              if (images.isNotEmpty) {
-                                                setDialogState(() {
-                                                  for (final image in images) {
-                                                    final alreadyAdded =
-                                                        selectedFiles.any(
-                                                      (file) =>
-                                                          file.path ==
-                                                          image.path,
+                                                  title: const Text(
+                                                    'Open Camera',
+                                                  ),
+                                                  onTap: () {
+                                                    Navigator.pop(
+                                                      bottomSheetContext,
+                                                      ImageSource.camera,
                                                     );
+                                                  },
+                                                ),
+                                                ListTile(
+                                                  leading: const Icon(
+                                                    Icons.photo_library,
+                                                  ),
+                                                  title: const Text(
+                                                    'Photos',
+                                                  ),
+                                                  onTap: () {
+                                                    Navigator.pop(
+                                                      bottomSheetContext,
+                                                      ImageSource.gallery,
+                                                    );
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      );
 
-                                                    if (!alreadyAdded) {
-                                                      selectedFiles.add(
-                                                        File(image.path),
-                                                      );
-                                                      selectedFileNames.add(
-                                                        image.name,
-                                                      );
-                                                    }
-                                                  }
-                                                });
-                                              }
-                                            } else {
-                                              final image =
-                                                  await imagePicker.pickImage(
-                                                source: ImageSource.camera,
+                                      if (source == null || !mounted) {
+                                        return;
+                                      }
+
+                                      if (source ==
+                                          ImageSource.gallery) {
+                                        final images = await imagePicker
+                                            .pickMultiImage();
+
+                                        if (!mounted) return;
+
+                                        if (images.isNotEmpty) {
+                                          setDialogState(() {
+                                            for (final image
+                                            in images) {
+                                              final alreadyAdded =
+                                              selectedFiles.any(
+                                                    (file) =>
+                                                file.path ==
+                                                    image.path,
                                               );
 
-                                              if (!mounted) return;
-
-                                              if (image != null) {
-                                                setDialogState(() {
-                                                  final alreadyAdded =
-                                                      selectedFiles.any(
-                                                    (file) =>
-                                                        file.path == image.path,
-                                                  );
-
-                                                  if (!alreadyAdded) {
-                                                    selectedFiles.add(
-                                                      File(image.path),
-                                                    );
-                                                    selectedFileNames.add(
-                                                      image.name,
-                                                    );
-                                                  }
-                                                });
+                                              if (!alreadyAdded) {
+                                                selectedFiles.add(
+                                                  File(image.path),
+                                                );
+                                                selectedFileNames.add(
+                                                  image.name,
+                                                );
                                               }
                                             }
-                                          },
+                                          });
+                                        }
+                                      } else {
+                                        final image =
+                                        await imagePicker.pickImage(
+                                          source: ImageSource.camera,
+                                        );
+
+                                        if (!mounted) return;
+
+                                        if (image != null) {
+                                          setDialogState(() {
+                                            final alreadyAdded =
+                                            selectedFiles.any(
+                                                  (file) =>
+                                              file.path ==
+                                                  image.path,
+                                            );
+
+                                            if (!alreadyAdded) {
+                                              selectedFiles.add(
+                                                File(image.path),
+                                              );
+                                              selectedFileNames.add(
+                                                image.name,
+                                              );
+                                            }
+                                          });
+                                        }
+                                      }
+                                    },
                                     icon: const Icon(
                                       Icons.photo_library_outlined,
                                     ),
@@ -1254,14 +1974,11 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                     ),
                                   ),
                                 ),
-
-                                // SELECTED FILES
                                 if (selectedFiles.isNotEmpty) ...[
-                                  const SizedBox(height: 16),
-
+                                  const SizedBox(height: 15),
                                   Row(
                                     mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    MainAxisAlignment.spaceBetween,
                                     children: [
                                       const Text(
                                         'Selected Documents',
@@ -1272,19 +1989,16 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                       Text(
                                         '${selectedFiles.length} files',
                                         style: const TextStyle(
-                                          color:
-                                              TripDetailsScreen.primaryBlue,
+                                          color: TripDetailsScreen.primaryBlue,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ],
                                   ),
-
                                   const SizedBox(height: 8),
-
                                   ...List.generate(
                                     selectedFiles.length,
-                                    (index) {
+                                        (index) {
                                       return Container(
                                         margin: const EdgeInsets.only(
                                           bottom: 8,
@@ -1296,7 +2010,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFEAF2F7),
                                           borderRadius:
-                                              BorderRadius.circular(8),
+                                          BorderRadius.circular(8),
                                         ),
                                         child: Row(
                                           children: [
@@ -1310,20 +2024,21 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                               child: Text(
                                                 selectedFileNames[index],
                                                 maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
+                                                overflow:
+                                                TextOverflow.ellipsis,
                                               ),
                                             ),
                                             IconButton(
                                               onPressed: isBusy
                                                   ? null
                                                   : () {
-                                                      setDialogState(() {
-                                                        selectedFiles
-                                                            .removeAt(index);
-                                                        selectedFileNames
-                                                            .removeAt(index);
-                                                      });
-                                                    },
+                                                setDialogState(() {
+                                                  selectedFiles
+                                                      .removeAt(index);
+                                                  selectedFileNames
+                                                      .removeAt(index);
+                                                });
+                                              },
                                               icon: const Icon(
                                                 Icons.close,
                                                 color: Colors.red,
@@ -1336,23 +2051,17 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                                     },
                                   ),
                                 ],
-
-                                // UPLOAD PROGRESS
                                 if (isBusy) ...[
                                   const SizedBox(height: 16),
                                   Center(
-                                    child: Column(
-                                      children: [
-                                        const CircularProgressIndicator(),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          isMappingRequestSent
-                                              ? 'Saving document details...'
-                                              : 'Uploading document '
-                                                  '${currentUploadIndex + 1} of '
-                                                  '${selectedFiles.length}...',
-                                        ),
-                                      ],
+                                    child: Text(
+                                      isMappingRequestSent
+                                          ? 'Saving document details...'
+                                          : 'Uploading document ${currentUploadIndex + 1} of ${selectedFiles.length}...',
+                                      style: const TextStyle(
+                                        color: TripDetailsScreen.primaryBlue,
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1363,32 +2072,31 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         actions: [
                           ElevatedButton.icon(
                             onPressed: selectedFiles.isEmpty ||
-                                    selectedDocumentTypeId == null ||
-                                    isBusy
+                                selectedDocumentTypeId == null ||
+                                isBusy
                                 ? null
                                 : () {
-                                    uploadedFilePaths.clear();
-                                    currentUploadIndex = 0;
-                                    completedUploadCount = 0;
-                                    isMappingRequestSent = false;
-                                    isUploadSequenceStarted = true;
+                              uploadedFilePaths.clear();
+                              currentUploadIndex = 0;
+                              completedUploadCount = 0;
+                              isMappingRequestSent = false;
+                              isUploadSequenceStarted = true;
 
-                                    setDialogState(() {});
+                              setDialogState(() {});
 
-                                    uploadNextFile(dialogStateContext);
-                                  },
+                              uploadNextFile(dialogStateContext);
+                            },
                             icon: const Icon(Icons.cloud_upload),
                             label: Text(
                               'Upload ${selectedFiles.length} Documents',
                             ),
                           ),
-
                           TextButton(
                             onPressed: isBusy
                                 ? null
                                 : () {
-                                    Navigator.pop(dialogContext);
-                                  },
+                              Navigator.pop(dialogContext);
+                            },
                             child: const Text('Close'),
                           ),
                         ],
@@ -1408,9 +2116,14 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     if (value == null) return '';
 
     final dateTime = value.toLocal();
-    final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
+
+    final hour =
+    dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
+
     final minute = dateTime.minute.toString().padLeft(2, '0');
+
     final period = dateTime.hour >= 12 ? 'PM' : 'AM';
+
     final day = dateTime.day.toString().padLeft(2, '0');
     final month = dateTime.month.toString().padLeft(2, '0');
 
@@ -1450,9 +2163,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
               size: 27,
             ),
           ),
-
           const SizedBox(width: 14),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -132,16 +132,21 @@ class Trip {
   final String? suidDivision;
   final String? suidVehicle;
   final String? suidDriver;
+
   final DateTime? dtPickup;
   final DateTime? dtExpectedStartTime;
   final DateTime? dtExpectedEndTime;
   final DateTime? dtActualStart;
   final DateTime? dtActualEnd;
+
   final int? jStatus;
+
   final DateTime? dtCreated;
   final DateTime? dtUpdated;
+
   final String? suidUser_CreatedBy;
   final String? suidUser_UpdatedBy;
+
   final String? sTripStatus;
   final String? sdtExpectedStartTime;
   final String? sStartedTime;
@@ -154,6 +159,10 @@ class Trip {
   final String? sTripId;
   final String? sActualStartTime;
   final String? sActualEndTime;
+
+  // From and To details from Trip API
+  final String? sFromRegion;
+  final String? sToRegion;
 
   Trip({
     this.suidTripPlan,
@@ -180,9 +189,13 @@ class Trip {
     this.sTripId,
     this.sActualStartTime,
     this.sActualEndTime,
+    this.sFromRegion,
+    this.sToRegion,
   });
 
-  factory Trip.fromJson(Map<String, dynamic> json) => _$TripFromJson(json);
+  factory Trip.fromJson(Map<String, dynamic> json) =>
+      _$TripFromJson(json);
 
-  Map<String, dynamic> toJson() => _$TripToJson(this);
+  Map<String, dynamic> toJson() =>
+      _$TripToJson(this);
 }

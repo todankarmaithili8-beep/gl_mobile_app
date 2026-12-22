@@ -1,5 +1,5 @@
-import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_req.dart';
 import 'package:equatable/equatable.dart';
+
 import 'package:gl_mobile_app/src/features/trip/model/get_trip_supplier_details/get_trip_supplier_details_rsp.dart';
 
 abstract class GetTripSupplierDetailsState extends Equatable {
@@ -9,27 +9,34 @@ abstract class GetTripSupplierDetailsState extends Equatable {
   List<Object?> get props => [];
 }
 
-class GetTripSupplierDetailsInitial extends GetTripSupplierDetailsState {}
+class GetTripSupplierDetailsInitial extends GetTripSupplierDetailsState {
+  const GetTripSupplierDetailsInitial();
+}
 
-class GetTripSupplierDetailsLoading extends GetTripSupplierDetailsState {}
+class GetTripSupplierDetailsLoading extends GetTripSupplierDetailsState {
+  const GetTripSupplierDetailsLoading();
+}
 
 class GetTripSupplierDetailsSuccess extends GetTripSupplierDetailsState {
   final GetTripSupplierDetailsRsp response;
   final List<TripSupplierDetailModel> supplierDetails;
+  final int timestamp = DateTime.now().microsecondsSinceEpoch;
 
-  const GetTripSupplierDetailsSuccess({
+  GetTripSupplierDetailsSuccess({
     required this.response,
     required this.supplierDetails,
   });
 
   @override
-  List<Object?> get props => [response, supplierDetails];
+  List<Object?> get props => [response, supplierDetails, timestamp];
 }
 
 class GetTripSupplierDetailsFailure extends GetTripSupplierDetailsState {
   final String message;
 
-  const GetTripSupplierDetailsFailure({required this.message});
+  const GetTripSupplierDetailsFailure({
+    required this.message,
+  });
 
   @override
   List<Object?> get props => [message];

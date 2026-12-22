@@ -19,11 +19,12 @@ class GetAllTripPlansAndTripsLoading extends GetAllTripPlansAndTripsState {
 
 class GetAllTripPlansAndTripsSuccess extends GetAllTripPlansAndTripsState {
   final GetAllTripPlansAndTripsRsp response;
+  final int timestamp = DateTime.now().microsecondsSinceEpoch;
 
-  const GetAllTripPlansAndTripsSuccess(this.response);
+  GetAllTripPlansAndTripsSuccess(this.response);
 
   @override
-  List<Object?> get props => [response];
+  List<Object?> get props => [response, timestamp];
 }
 
 class GetAllTripPlansAndTripsFailure extends GetAllTripPlansAndTripsState {

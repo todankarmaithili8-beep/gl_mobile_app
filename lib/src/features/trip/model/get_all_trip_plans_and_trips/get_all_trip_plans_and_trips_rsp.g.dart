@@ -168,6 +168,8 @@ Trip _$TripFromJson(Map<String, dynamic> json) => Trip(
   sTripId: json['sTripId'] as String?,
   sActualStartTime: json['sActualStartTime'] as String?,
   sActualEndTime: json['sActualEndTime'] as String?,
+  sFromRegion: json['sFromRegion'] as String?,
+  sToRegion: json['sToRegion'] as String?,
 );
 
 Map<String, dynamic> _$TripToJson(Trip instance) => <String, dynamic>{
@@ -195,4 +197,6 @@ Map<String, dynamic> _$TripToJson(Trip instance) => <String, dynamic>{
   'sTripId': instance.sTripId,
   'sActualStartTime': instance.sActualStartTime,
   'sActualEndTime': instance.sActualEndTime,
+  'sFromRegion': instance.sFromRegion,
+  'sToRegion': instance.sToRegion,
 };

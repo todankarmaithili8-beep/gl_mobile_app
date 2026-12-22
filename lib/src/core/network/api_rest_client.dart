@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
+import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
+import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_rsp.dart';
 
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_rsp.dart';
@@ -110,4 +112,12 @@ abstract class ApiRestClient {
       getAllTripSupplierDocumentMapping(
     @Body() GetAllTripSupplierDocumentMappingReq request,
   );
+
+//   pickupdropdelayed
+// Get All Pickup Drop Delay Reasons
+  @POST('/gl/api/reason/getallpickupdropdelayreasons')
+  Future<GetAllPickupDropDelayReasonsRsp>
+  getAllPickupDropDelayReasons(
+      @Body() GetAllPickupDropDelayReasonsReq request,
+      );
 }

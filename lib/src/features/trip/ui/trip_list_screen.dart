@@ -7,7 +7,6 @@ import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 
 import 'package:gl_mobile_app/src/features/authentication/ui/login_screen.dart';
-
 import 'package:gl_mobile_app/src/features/trip/ui/profile_screen.dart';
 import 'package:gl_mobile_app/src/features/trip/ui/trip_details_screen.dart';
 
@@ -51,33 +50,63 @@ class TripListScreen extends StatefulWidget {
 
 class _TripListScreenState extends State<TripListScreen> {
   GetLibraryRsp? libraryResponse;
+
   Map<String, dynamic> tripActionEnums = {};
 
   String? _pendingTripId;
   int? _pendingAction;
+  bool _isRefreshing = false;
 
-  // Loading is shown only for Trip Start / Trip End.
-  String? _loadingTripId;
+  late String _selectedDate;
+
+  String _formatDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return '$day/$month/${date.year}';
+  }
 
   @override
   void initState() {
     super.initState();
+
+    _selectedDate = _formatDate(DateTime.now());
+
     _getTripActivityLibrary();
+  }
+
+  void _loadTrips(BuildContext context) {
+    context.read<GetAllTripPlansAndTripsBloc>().add(
+      GetAllTripPlansAndTripsRequested(
+        suidSession: widget.suidSession,
+        selectedDate: _selectedDate,
+      ),
+    );
+  }
+
+  void _triggerRefreshWithTimeout() {
+    setState(() {
+      _isRefreshing = true;
+    });
+
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && _isRefreshing) {
+        setState(() {
+          _isRefreshing = false;
+        });
+      }
+    });
   }
 
   int? _getEnumValue(dynamic value) {
     if (value is int) return value;
+
     return int.tryParse(value?.toString() ?? '');
   }
 
-  void _clearTripLoading(String? tripId) {
-    if (!mounted) return;
-
-    if (_loadingTripId == tripId) {
-      setState(() {
-        _loadingTripId = null;
-      });
-    }
+  void _clearPendingAction() {
+    _pendingTripId = null;
+    _pendingAction = null;
   }
 
   Future<void> _getTripActivityLibrary() async {
@@ -136,7 +165,6 @@ class _TripListScreenState extends State<TripListScreen> {
     }
   }
 
-  // Open Profile Screen
   void _openProfileScreen() {
     Navigator.push(
       context,
@@ -160,7 +188,7 @@ class _TripListScreenState extends State<TripListScreen> {
                 MaterialPageRoute(
                   builder: (_) => const LoginScreen(),
                 ),
-                (route) => false,
+                    (route) => false,
               );
             } catch (e, stackTrace) {
               debugPrint('Logout Error: $e');
@@ -196,16 +224,16 @@ class _TripListScreenState extends State<TripListScreen> {
     }
 
     final tripStartedValue =
-        _getEnumValue(tripActionEnums['BIT_TRIPSTARTED']);
+    _getEnumValue(tripActionEnums['BIT_TRIPSTARTED']);
 
     final tripEndValue =
-        _getEnumValue(tripActionEnums['BIT_TRIPEND']);
+    _getEnumValue(tripActionEnums['BIT_TRIPEND']);
 
     final pickupStartValue =
-        _getEnumValue(tripActionEnums['BIT_PICKUPSTART']);
+    _getEnumValue(tripActionEnums['BIT_PICKUPSTART']);
 
     final pickupEndValue =
-        _getEnumValue(tripActionEnums['BIT_PICKUPEND']);
+    _getEnumValue(tripActionEnums['BIT_PICKUPEND']);
 
     final isValidAction = action == tripStartedValue ||
         action == tripEndValue ||
@@ -221,7 +249,7 @@ class _TripListScreenState extends State<TripListScreen> {
       return;
     }
 
-    // Supplier Pickup/Drop actions do not use Trip button loading.
+    // Supplier action from Trip Details screen.
     if (supplierDetailsId != null &&
         supplierDetailsId.trim().isNotEmpty) {
       _sendUpdateTripRequest(
@@ -233,19 +261,12 @@ class _TripListScreenState extends State<TripListScreen> {
       return;
     }
 
-    // Prevent another Trip Start/End request while one is processing.
-    if (_loadingTripId != null) return;
-
-    // Start loading only for Trip Start / Trip End.
-    if (action == tripStartedValue || action == tripEndValue) {
-      setState(() {
-        _loadingTripId = tripId;
-      });
-    }
-
-    // Trip Start and Trip End require supplier details lookup.
+    // IMPORTANT: Keep these values until Update API success/failure.
     _pendingTripId = tripId;
     _pendingAction = action;
+
+    debugPrint('Pending Trip ID: $_pendingTripId');
+    debugPrint('Pending Trip Action: $_pendingAction');
 
     context.read<GetTripSupplierDetailsBloc>().add(
       FetchTripSupplierDetails(suidTrip: tripId),
@@ -259,7 +280,7 @@ class _TripListScreenState extends State<TripListScreen> {
     required String supplierDetailsId,
   }) {
     if (supplierDetailsId.trim().isEmpty) {
-      _clearTripLoading(tripId);
+      _clearPendingAction();
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -270,16 +291,16 @@ class _TripListScreenState extends State<TripListScreen> {
     }
 
     final tripStartedValue =
-        _getEnumValue(tripActionEnums['BIT_TRIPSTARTED']);
+    _getEnumValue(tripActionEnums['BIT_TRIPSTARTED']);
 
     final tripEndValue =
-        _getEnumValue(tripActionEnums['BIT_TRIPEND']);
+    _getEnumValue(tripActionEnums['BIT_TRIPEND']);
 
     final pickupStartValue =
-        _getEnumValue(tripActionEnums['BIT_PICKUPSTART']);
+    _getEnumValue(tripActionEnums['BIT_PICKUPSTART']);
 
     final pickupEndValue =
-        _getEnumValue(tripActionEnums['BIT_PICKUPEND']);
+    _getEnumValue(tripActionEnums['BIT_PICKUPEND']);
 
     final isTripStart = action == tripStartedValue;
     final isTripEnd = action == tripEndValue;
@@ -324,6 +345,7 @@ class _TripListScreenState extends State<TripListScreen> {
             ..add(
               GetAllTripPlansAndTripsRequested(
                 suidSession: widget.suidSession,
+                selectedDate: _selectedDate,
               ),
             ),
         ),
@@ -348,247 +370,282 @@ class _TripListScreenState extends State<TripListScreen> {
       ],
       child: Builder(
         builder: (context) {
-          return Scaffold(
-            backgroundColor: TripListScreen.pageBackground,
-            appBar: AppBar(
-              backgroundColor: TripListScreen.primaryBlue,
-              foregroundColor: Colors.white,
-              title: const Text(
-                'Milk Run Trips',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'Refresh trips',
-                  icon: const Icon(
-                    Icons.refresh,
-                    size: 28,
+          return Stack(
+            children: [
+              Scaffold(
+                backgroundColor: TripListScreen.pageBackground,
+                appBar: AppBar(
+                  backgroundColor: TripListScreen.primaryBlue,
+                  foregroundColor: Colors.white,
+                  title: const Text(
+                    'Milk Run Trips',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  onPressed: () {
-                    context.read<GetAllTripPlansAndTripsBloc>().add(
-                      GetAllTripPlansAndTripsRequested(
-                        suidSession: widget.suidSession,
+                  actions: [
+                    IconButton(
+                      tooltip: 'Refresh trips',
+                      icon: const Icon(
+                        Icons.refresh,
+                        size: 28,
                       ),
-                    );
-                  },
+                      onPressed: () {
+                        _loadTrips(context);
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            body: MultiBlocListener(
-              listeners: [
-                BlocListener<
-                    GetTripSupplierDetailsBloc,
-                    GetTripSupplierDetailsState>(
-                  listener: (context, state) {
-                    if (state is GetTripSupplierDetailsSuccess) {
-                      final tripId = _pendingTripId;
-                      final action = _pendingAction;
+                body: MultiBlocListener(
+                  listeners: [
+                    BlocListener<
+                        GetAllTripPlansAndTripsBloc,
+                        GetAllTripPlansAndTripsState>(
+                      listener: (context, state) {
+                        if (_isRefreshing &&
+                            (state is GetAllTripPlansAndTripsSuccess ||
+                                state is GetAllTripPlansAndTripsFailure)) {
+                          setState(() {
+                            _isRefreshing = false;
+                          });
+                        }
+                      },
+                    ),
+                    BlocListener<
+                        GetTripSupplierDetailsBloc,
+                        GetTripSupplierDetailsState>(
+                      listener: (context, state) {
+                        if (state is GetTripSupplierDetailsSuccess) {
+                          final tripId = _pendingTripId;
+                          final action = _pendingAction;
 
-                      if (tripId == null || action == null) return;
+                          if (tripId == null || action == null) return;
 
-                      final suppliers = state.supplierDetails;
+                          final suppliers = state.supplierDetails;
 
-                      _pendingTripId = null;
-                      _pendingAction = null;
+                          // Do NOT clear _pendingAction or _pendingTripId here.
+                          // They are required by Update API success listener.
 
-                      if (suppliers.isEmpty) {
-                        _clearTripLoading(tripId);
+                          if (suppliers.isEmpty) {
+                            _clearPendingAction();
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'No supplier details available for this trip.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'No supplier details available for this trip.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
 
-                      final tripEndValue =
+                          final tripEndValue =
                           _getEnumValue(tripActionEnums['BIT_TRIPEND']);
 
-                      // Trip End is allowed only after every supplier
-                      // has completed its own Start and End actions.
-                     if (action == tripEndValue) {
-                       // At least one Pickup must be completed.
-                       final hasCompletedPickup = suppliers.any((supplier) {
-                         return supplier.bPickup == true &&
-                             supplier.dtArrivalStart != null &&
-                             supplier.dtPickupStart != null &&
-                             supplier.dtDeparture != null &&
-                             supplier.dtPickupEnd != null;
-                       });
+                          if (action == tripEndValue) {
+                            final hasCompletedPickup = suppliers.any((supplier) {
+                              return supplier.bPickup == true &&
+                                  supplier.dtArrivalStart != null &&
+                                  supplier.dtPickupStart != null &&
+                                  supplier.dtDeparture != null &&
+                                  supplier.dtPickupEnd != null;
+                            });
 
-                       // At least one Drop must be completed.
-                       final hasCompletedDrop = suppliers.any((supplier) {
-                         return supplier.bPickup == false &&
-                             supplier.dtArrivalStart != null &&
-                             supplier.dtPickupStart != null &&
-                             supplier.dtDeparture != null &&
-                             supplier.dtPickupEnd != null;
-                       });
+                            final hasCompletedDrop = suppliers.any((supplier) {
+                              return supplier.bPickup == false &&
+                                  supplier.dtArrivalStart != null &&
+                                  supplier.dtPickupStart != null &&
+                                  supplier.dtDeparture != null &&
+                                  supplier.dtPickupEnd != null;
+                            });
 
-                       if (!hasCompletedPickup || !hasCompletedDrop) {
-                         _clearTripLoading(tripId);
+                            if (!hasCompletedPickup || !hasCompletedDrop) {
+                              _clearPendingAction();
 
-                         String message;
+                              String message;
 
-                         if (!hasCompletedPickup && !hasCompletedDrop) {
-                           message =
-                               'Complete at least one Pickup and one Drop before ending the trip';
-                         } else if (!hasCompletedPickup) {
-                           message =
-                               'Complete at least one Pickup Start and Pickup End before ending the trip';
-                         } else {
-                           message =
-                               'Complete at least one Drop Start and Drop End before ending the trip';
-                         }
+                              if (!hasCompletedPickup && !hasCompletedDrop) {
+                                message =
+                                'Complete at least one Pickup and one Drop before ending the trip';
+                              } else if (!hasCompletedPickup) {
+                                message =
+                                'Complete at least one Pickup Start and Pickup End before ending the trip';
+                              } else {
+                                message =
+                                'Complete at least one Drop Start and Drop End before ending the trip';
+                              }
 
-                         ScaffoldMessenger.of(context).showSnackBar(
-                           SnackBar(
-                             content: Text(message),
-                             duration: const Duration(seconds: 4),
-                           ),
-                         );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(message),
+                                  duration: const Duration(seconds: 4),
+                                ),
+                              );
 
-                         return;
-                       }
-                     }
-                      // API requires a supplier details ID for Trip Start
-                      // and Trip End requests.
-                      String? supplierDetailsId;
+                              return;
+                            }
+                          }
 
-                      for (final supplier in suppliers) {
-                        final id =
+                          String? supplierDetailsId;
+
+                          for (final supplier in suppliers) {
+                            final id =
                             supplier.suidTripSupplierDetails?.trim();
 
-                        if (id != null && id.isNotEmpty) {
-                          supplierDetailsId = id;
-                          break;
+                            if (id != null && id.isNotEmpty) {
+                              supplierDetailsId = id;
+                              break;
+                            }
+                          }
+
+                          if (supplierDetailsId == null) {
+                            _clearPendingAction();
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Supplier Details ID not found.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+
+                          _sendUpdateTripRequest(
+                            context: context,
+                            tripId: tripId,
+                            action: action,
+                            supplierDetailsId: supplierDetailsId,
+                          );
                         }
-                      }
 
-                      if (supplierDetailsId == null) {
-                        _clearTripLoading(tripId);
+                        if (state is GetTripSupplierDetailsFailure) {
+                          final hasPendingAction =
+                              _pendingTripId != null &&
+                                  _pendingAction != null;
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Supplier Details ID not found.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
+                          _clearPendingAction();
 
-                      _sendUpdateTripRequest(
-                        context: context,
-                        tripId: tripId,
-                        action: action,
-                        supplierDetailsId: supplierDetailsId,
-                      );
-                    }
-
-                    if (state is GetTripSupplierDetailsFailure) {
-                      final failedTripId = _pendingTripId;
-
-                      final hasPendingAction =
-                          _pendingTripId != null &&
-                          _pendingAction != null;
-
-                      _pendingTripId = null;
-                      _pendingAction = null;
-
-                      if (hasPendingAction) {
-                        _clearTripLoading(failedTripId);
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(state.message),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                ),
-                BlocListener<
-                    UpdateTripAndSupplierPickupBloc,
-                    UpdateTripAndSupplierPickupState>(
-                  listener: (context, state) {
-                    if (state is UpdateTripAndSupplierPickupSuccess) {
-                      // Stop Trip Start / End loading on success.
-                      if (_loadingTripId != null) {
-                        _clearTripLoading(_loadingTripId);
-                      }
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            state.response.status?.sResponseText ??
-                                'Trip updated successfully',
-                          ),
-                        ),
-                      );
-
-                      context.read<GetAllTripPlansAndTripsBloc>().add(
-                        GetAllTripPlansAndTripsRequested(
-                          suidSession: widget.suidSession,
-                        ),
-                      );
-                    }
-
-                    if (state is UpdateTripAndSupplierPickupFailure) {
-                      // Stop Trip Start / End loading on failure.
-                      if (_loadingTripId != null) {
-                        _clearTripLoading(_loadingTripId);
-                      }
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(state.message),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ],
-              child: BlocBuilder<
-                  GetAllTripPlansAndTripsBloc,
-                  GetAllTripPlansAndTripsState>(
-                builder: (context, state) {
-                  if (state is GetAllTripPlansAndTripsSuccess) {
-                    return _TripListContent(
-                      trips: state.response.data ?? [],
-                      username: widget.username,
-                      tripActionEnums: tripActionEnums,
-                      onTripAction: _updateTripAction,
-                      onProfileTap: _openProfileScreen,
-                      loadingTripId: _loadingTripId,
-                    );
-                  }
-
-                  if (state is GetAllTripPlansAndTripsFailure) {
-                    return Center(
-                      child: Text(
-                        state.message,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    );
-                  }
-
-                  return const Center(
-                    child: Text(
-                      'Loading trips...',
-                      style: TextStyle(fontSize: 18),
+                          if (hasPendingAction) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(state.message),
+                              ),
+                            );
+                          }
+                        }
+                      },
                     ),
-                  );
-                },
-              ),
-            ),
 
+                    BlocListener<
+                        UpdateTripAndSupplierPickupBloc,
+                        UpdateTripAndSupplierPickupState>(
+                      listener: (context, state) {
+                        if (state is UpdateTripAndSupplierPickupSuccess) {
+                          final completedAction = _pendingAction;
+
+                          final tripStartedValue =
+                          _getEnumValue(tripActionEnums['BIT_TRIPSTARTED']);
+
+                          final tripEndValue =
+                          _getEnumValue(tripActionEnums['BIT_TRIPEND']);
+
+                          _clearPendingAction();
+
+                          if (completedAction == tripStartedValue ||
+                              completedAction == tripEndValue) {
+                            String message = completedAction == tripStartedValue
+                                ? 'Trip Started Successfully'
+                                : 'Trip Ended Successfully';
+
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(message),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          }
+
+                          _triggerRefreshWithTimeout();
+                          _loadTrips(context);
+                        }
+
+                        if (state is UpdateTripAndSupplierPickupFailure) {
+                          _clearPendingAction();
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(state.message),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                  child: BlocBuilder<
+                      GetAllTripPlansAndTripsBloc,
+                      GetAllTripPlansAndTripsState>(
+                    builder: (context, state) {
+                      if (state is GetAllTripPlansAndTripsSuccess) {
+                        return _TripListContent(
+                          trips: state.response.data ?? [],
+                          username: widget.username,
+                          tripActionEnums: tripActionEnums,
+                          onTripAction: _updateTripAction,
+                          onProfileTap: _openProfileScreen,
+                          selectedDate: _selectedDate,
+                          onDateChanged: (date) {
+                            setState(() {
+                              _selectedDate = date;
+                            });
+
+                            context
+                                .read<GetAllTripPlansAndTripsBloc>()
+                                .add(
+                              GetAllTripPlansAndTripsRequested(
+                                suidSession: widget.suidSession,
+                                selectedDate: date,
+                              ),
+                            );
+                          },
+                        );
+                      }
+
+                      if (state is GetAllTripPlansAndTripsFailure) {
+                        return Center(
+                          child: Text(
+                            state.message,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        );
+                      }
+
+                      return const Center(
+                        child: Text(
+                          'Loading trips...',
+                          style: TextStyle(fontSize: 18),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              if (_isRefreshing)
+                const Stack(
+                  children: [
+                    ModalBarrier(
+                      dismissible: false,
+                      color: Color.fromRGBO(0, 0, 0, 0.2),
+                    ),
+                    Center(
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           );
         },
       ),
@@ -601,13 +658,14 @@ class _TripListContent extends StatefulWidget {
   final String username;
   final Map<String, dynamic> tripActionEnums;
   final VoidCallback onProfileTap;
-  final String? loadingTripId;
+  final String selectedDate;
+  final Function(String date) onDateChanged;
 
   final Function({
-    required BuildContext context,
-    required String tripId,
-    required int action,
-    String? supplierDetailsId,
+  required BuildContext context,
+  required String tripId,
+  required int action,
+  String? supplierDetailsId,
   }) onTripAction;
 
   const _TripListContent({
@@ -616,7 +674,8 @@ class _TripListContent extends StatefulWidget {
     required this.tripActionEnums,
     required this.onTripAction,
     required this.onProfileTap,
-    required this.loadingTripId,
+    required this.selectedDate,
+    required this.onDateChanged,
   });
 
   @override
@@ -662,8 +721,8 @@ class _TripListContentState extends State<_TripListContent> {
             status.isEmpty;
 
       case 2:
-        return status.contains('running') ||
-            status.contains('started');
+        return trip?.dtActualStart != null &&
+            trip?.dtActualEnd == null;
 
       case 3:
         return status.contains('delayed') &&
@@ -684,9 +743,9 @@ class _TripListContentState extends State<_TripListContent> {
 
   @override
   Widget build(BuildContext context) {
-    // Display only actual trips. Trip-plan records have null/empty suidTrip.
     final trips = widget.trips.where((item) {
       final tripId = item.trip?.suidTrip?.toString().trim();
+
       return tripId != null && tripId.isNotEmpty;
     }).toList();
 
@@ -701,13 +760,13 @@ class _TripListContentState extends State<_TripListContent> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                 Text(
-                   getGreeting(),
-                   style: const TextStyle(
-                     fontSize: 20,
-                     color: Colors.black87,
-                   ),
-                 ),
+                  Text(
+                    getGreeting(),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      color: Colors.black87,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     widget.username.isNotEmpty
@@ -722,8 +781,6 @@ class _TripListContentState extends State<_TripListContent> {
                 ],
               ),
             ),
-
-            // Profile Icon
             InkWell(
               onTap: widget.onProfileTap,
               borderRadius: BorderRadius.circular(30),
@@ -746,7 +803,103 @@ class _TripListContentState extends State<_TripListContent> {
             ),
           ],
         ),
+
         const SizedBox(height: 20),
+
+        InkWell(
+          onTap: () async {
+            final parts = widget.selectedDate.split('/');
+
+            final initialDate = DateTime(
+              int.parse(parts[2]),
+              int.parse(parts[1]),
+              int.parse(parts[0]),
+            );
+
+            final pickedDate = await showDatePicker(
+              context: context,
+              initialDate: initialDate,
+              firstDate: DateTime(2020),
+              lastDate: DateTime(2100),
+              helpText: 'Select Trip Date',
+              builder: (context, child) {
+                return Theme(
+                  data: Theme.of(context).copyWith(
+                    colorScheme: const ColorScheme.light(
+                      primary: TripListScreen.primaryBlue,
+                      onPrimary: Colors.white,
+                      onSurface: Colors.black87,
+                    ),
+                  ),
+                  child: child!,
+                );
+              },
+            );
+
+            if (pickedDate != null) {
+              final day = pickedDate.day.toString().padLeft(2, '0');
+              final month = pickedDate.month.toString().padLeft(2, '0');
+
+              final selectedDate = '$day/$month/${pickedDate.year}';
+
+              widget.onDateChanged(selectedDate);
+            }
+          },
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: const Color(0xFFD6E2EC),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_month,
+                  color: TripListScreen.primaryBlue,
+                  size: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Selected Trip Date',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.black54,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        widget.selectedDate,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                          color: TripListScreen.primaryBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.edit_calendar,
+                  color: TripListScreen.primaryBlue,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -777,7 +930,7 @@ class _TripListContentState extends State<_TripListContent> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      "Today's Trips",
+                      'Selected Date Trips',
                       style: TextStyle(
                         fontSize: 18,
                         color: Colors.black87,
@@ -798,7 +951,9 @@ class _TripListContentState extends State<_TripListContent> {
             ],
           ),
         ),
+
         const SizedBox(height: 20),
+
         SizedBox(
           height: 48,
           child: ListView.separated(
@@ -837,7 +992,9 @@ class _TripListContentState extends State<_TripListContent> {
             },
           ),
         ),
+
         const SizedBox(height: 18),
+
         Text(
           'Trip List (${filteredTrips.length})',
           style: const TextStyle(
@@ -846,13 +1003,15 @@ class _TripListContentState extends State<_TripListContent> {
             color: TripListScreen.primaryBlue,
           ),
         ),
+
         const SizedBox(height: 12),
+
         if (filteredTrips.isEmpty)
           const Padding(
             padding: EdgeInsets.all(30),
             child: Center(
               child: Text(
-                'No trips available',
+                'No trips available for selected date',
                 style: TextStyle(fontSize: 18),
               ),
             ),
@@ -868,16 +1027,17 @@ class _TripListContentState extends State<_TripListContent> {
             final tripId = trip?.suidTrip ?? '';
             final tripNumber = trip?.sTripId ?? '';
             final vehicleNo = trip?.sVehicleNumber ?? '';
-            final from = plan?.sFromRegion ?? 'From';
-            final to = plan?.sToRegion ?? 'To';
+
+            final from = trip?.sFromRegion ?? plan?.sFromRegion ?? 'From';
+            final to = trip?.sToRegion ?? plan?.sToRegion ?? 'To';
+
             final status =
                 trip?.sTripStatus ?? plan?.sTripType ?? 'Not Started';
+
             final startTime = trip?.sdtExpectedStartTime ?? '';
             final DateTime? expectedEndTime = trip?.dtExpectedEndTime;
 
-            debugPrint(
-              'Trip ID: $tripId | API Status: "$status"',
-            );
+            debugPrint('Trip ID: $tripId | API Status: "$status"');
 
             return _TripCard(
               tripNumber: tripNumber.isNotEmpty
@@ -894,7 +1054,6 @@ class _TripListContentState extends State<_TripListContent> {
               onTripAction: widget.onTripAction,
               dtActualStart: trip?.dtActualStart,
               dtActualEnd: trip?.dtActualEnd,
-              isLoading: widget.loadingTripId == tripId,
             );
           }),
       ],
@@ -914,13 +1073,12 @@ class _TripCard extends StatelessWidget {
   final String sTripId;
   final String sVehicleNumber;
   final Map<String, dynamic> tripActionEnums;
-  final bool isLoading;
 
   final Function({
-    required BuildContext context,
-    required String tripId,
-    required int action,
-    String? supplierDetailsId,
+  required BuildContext context,
+  required String tripId,
+  required int action,
+  String? supplierDetailsId,
   }) onTripAction;
 
   const _TripCard({
@@ -932,7 +1090,6 @@ class _TripCard extends StatelessWidget {
     this.dtExpectedEndTime,
     required this.tripActionEnums,
     required this.onTripAction,
-    required this.isLoading,
     this.sTripId = '',
     this.sVehicleNumber = '',
     this.dtActualStart,
@@ -944,20 +1101,20 @@ class _TripCard extends StatelessWidget {
 
   int? _getEnumValue(dynamic value) {
     if (value is int) return value;
+
     return int.tryParse(value?.toString() ?? '');
   }
 
   @override
   Widget build(BuildContext context) {
-    // Actual timestamps determine Trip status, not status text.
     final isCompleted = dtActualEnd != null;
     final isNotStarted = dtActualStart == null && !isCompleted;
 
     final buttonText = isCompleted
         ? 'Completed'
         : isNotStarted
-            ? 'Start Trip'
-            : 'End Trip';
+        ? 'Start Trip'
+        : 'End Trip';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -972,7 +1129,6 @@ class _TripCard extends StatelessWidget {
       child: IntrinsicHeight(
         child: Row(
           children: [
-            // Trip Number
             Container(
               width: 100,
               padding: const EdgeInsets.symmetric(
@@ -1015,15 +1171,9 @@ class _TripCard extends StatelessWidget {
               ),
             ),
 
-            // Trip Details
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  14,
-                  14,
-                  4,
-                  14,
-                ),
+                padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1064,63 +1214,49 @@ class _TripCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
 
-                    // Trip Start / Trip End button with loader.
                     ElevatedButton(
-                      onPressed: isCompleted || isLoading
+                      onPressed: isCompleted
                           ? null
                           : () {
-                              final actionKey = isNotStarted
-                                  ? 'BIT_TRIPSTARTED'
-                                  : 'BIT_TRIPEND';
+                        final actionKey = isNotStarted
+                            ? 'BIT_TRIPSTARTED'
+                            : 'BIT_TRIPEND';
 
-                              final action = _getEnumValue(
-                                tripActionEnums[actionKey],
-                              );
+                        final action = _getEnumValue(
+                          tripActionEnums[actionKey],
+                        );
 
-                              if (action == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      '$actionKey value not available',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              onTripAction(
-                                context: context,
-                                tripId: sTripId,
-                                action: action,
-                              );
-                            },
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
+                        if (action == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '$actionKey value not available',
                               ),
-                            )
-                          : Text(buttonText),
+                            ),
+                          );
+                          return;
+                        }
+
+                        onTripAction(
+                          context: context,
+                          tripId: sTripId,
+                          action: action,
+                        );
+                      },
+                      child: Text(buttonText),
                     ),
                   ],
                 ),
               ),
             ),
 
-            // Trip Details Arrow
             IconButton(
               onPressed: () {
                 final updateTripBloc =
-                    context.read<UpdateTripAndSupplierPickupBloc>();
+                context.read<UpdateTripAndSupplierPickupBloc>();
 
                 final supplierDetailsBloc =
-                    context.read<GetTripSupplierDetailsBloc>();
+                context.read<GetTripSupplierDetailsBloc>();
 
                 Navigator.push(
                   context,
@@ -1144,6 +1280,18 @@ class _TripCard extends StatelessWidget {
                         vehicleNo: sVehicleNumber,
                         tripActionEnums: tripActionEnums,
                         isTripStarted: dtActualStart != null,
+                        isTripEnded: dtActualEnd != null,
+                        dtActualStart: dtActualStart,
+                        dtActualEnd: dtActualEnd,
+
+                        onTripAction: ({required int action}) {
+                          onTripAction(
+                            context: detailsContext,
+                            tripId: sTripId,
+                            action: action,
+                          );
+                        },
+
                         onSupplierAction: ({
                           required String supplierDetailsId,
                           required int action,
@@ -1165,7 +1313,6 @@ class _TripCard extends StatelessWidget {
                 color: Color(0xFF2876B8),
                 size: 30,
               ),
-
             ),
           ],
         ),

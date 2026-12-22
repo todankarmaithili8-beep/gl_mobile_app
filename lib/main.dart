@@ -8,7 +8,7 @@ import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping_d
 import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
 import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/core/session/auth_gate.dart';
-
+import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_bloc.dart';
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_bloc.dart';
 
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
@@ -75,9 +75,16 @@ class MilkRunApp extends StatelessWidget {
           BlocProvider<DocumentTypeBloc>(
             create: (_) => DocumentTypeBloc(apiRepository),
           ),
+
+          BlocProvider<GetAllPickupDropDelayReasonsBloc>(
+            create: (context) => GetAllPickupDropDelayReasonsBloc(
+              context.read<ApiRepository>(),
+            ),
+          ),
+
         ],
         child: MaterialApp(
-          title: 'Ghatge Logistics - Milk Run',
+          title : 'GLPL KBL MilkRun',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,

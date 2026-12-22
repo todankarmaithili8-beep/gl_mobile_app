@@ -134,6 +134,7 @@ class _ViewSupplierDetailsScreenState
     } on PlatformException catch (e) {
       debugPrint('Open document error: ${e.message}');
 
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

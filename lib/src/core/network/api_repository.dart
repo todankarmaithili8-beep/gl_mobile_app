@@ -2,6 +2,8 @@
 import 'dart:io';
 
 import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
+import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
+import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_rsp.dart';
 
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_rsp.dart';
@@ -138,5 +140,13 @@ class ApiRepository {
     GetAllDocumentTypesReq request,
   ) async {
     return await _apiRestClient.getAllDocumentTypes(request);
+  }
+
+//   pickupdropdelayed
+  Future<GetAllPickupDropDelayReasonsRsp>
+  getAllPickupDropDelayReasons(
+      GetAllPickupDropDelayReasonsReq request,
+      ) async {
+    return await _apiRestClient.getAllPickupDropDelayReasons(request);
   }
 }

@@ -1,10 +1,15 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 import 'package:gl_mobile_app/src/features/authentication/ui/login_screen.dart';
 import 'package:gl_mobile_app/src/features/trip/ui/trip_list_screen.dart';
+
+import 'package:gl_mobile_app/src/features/trip/bloc/get_all_trip_plans_and_trips/get_all_trip_plans_and_trips_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/get_all_trip_plans_and_trips/get_all_trip_plans_and_trips_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/get_all_trip_plans_and_trips/get_all_trip_plans_and_trips_state.dart';
 
 class BottomNavigationScreen extends StatefulWidget {
   final ApiRepository apiRepository;
@@ -29,8 +34,71 @@ class _BottomNavigationScreenState
     extends State<BottomNavigationScreen> {
   int _selectedIndex = 0;
 
+  String _vehicleNumber = '';
+  bool _isVehicleLoading = true;
+
   static const Color primaryBlue = Color(0xFF10466B);
   static const Color pageBackground = Color(0xFFF4F7FA);
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchVehicleNumber();
+  }
+
+  Future<void> _fetchVehicleNumber() async {
+    try {
+      final bloc = GetAllTripPlansAndTripsBloc(widget.apiRepository);
+
+      bloc.add(
+        GetAllTripPlansAndTripsRequested(
+          suidSession: widget.suidSession,
+          selectedDate: null,
+        ),
+      );
+
+      final response = await widget.apiRepository
+          .getAllTripPlansAndTrips(
+        suidSession: widget.suidSession,
+        fPagination: 'false',
+        jPageNumber: '1',
+        jCount: '20',
+        fWithOutDispatched: 'false',
+        sTag: 'MilkRun',
+        sTimeZone: 'Asia/Kolkata',
+        sFilter: null,
+      );
+
+      if (!mounted) return;
+
+      String vehicleNumber = widget.vehicleNumber.trim();
+
+      if (response.status?.jStatusCode == 0) {
+        for (final item in response.data ?? []) {
+          final number = item.trip?.sVehicleNumber?.trim() ?? '';
+
+          if (number.isNotEmpty) {
+            vehicleNumber = number;
+            break;
+          }
+        }
+      }
+
+      setState(() {
+        _vehicleNumber = vehicleNumber;
+        _isVehicleLoading = false;
+      });
+    } catch (e) {
+      debugPrint('Vehicle Number API Error: $e');
+
+      if (!mounted) return;
+
+      setState(() {
+        _vehicleNumber = widget.vehicleNumber;
+        _isVehicleLoading = false;
+      });
+    }
+  }
 
   Future<void> _logout() async {
     try {
@@ -42,7 +110,7 @@ class _BottomNavigationScreenState
         MaterialPageRoute(
           builder: (_) => const LoginScreen(),
         ),
-        (route) => false,
+            (route) => false,
       );
     } catch (e) {
       if (!mounted) return;
@@ -60,7 +128,7 @@ class _BottomNavigationScreenState
       apiRepository: widget.apiRepository,
       suidSession: widget.suidSession,
       username: widget.username,
-      vehicleNumber: widget.vehicleNumber,
+      vehicleNumber: _vehicleNumber,
     );
   }
 
@@ -128,7 +196,9 @@ class _BottomNavigationScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              'Vehicle No.: ${widget.vehicleNumber}',
+              _isVehicleLoading
+                  ? 'Vehicle No.: Loading...'
+                  : 'Vehicle No.: ${_vehicleNumber.isNotEmpty ? _vehicleNumber : '--'}',
               style: const TextStyle(
                 fontSize: 15,
                 color: Colors.black54,
