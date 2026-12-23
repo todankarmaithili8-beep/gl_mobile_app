@@ -1,4 +1,4 @@
-
+import 'package:gl_mobile_app/src/core/network/api_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
@@ -10,11 +10,12 @@ import 'package:gl_mobile_app/src/core/network/api_repository.dart';
 import 'package:gl_mobile_app/src/core/session/auth_gate.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_bloc.dart';
 import 'package:gl_mobile_app/src/features/authentication/bloc/authentication/authenticate_bloc.dart';
-
+import 'package:gl_mobile_app/src/features/trip/bloc/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/update_trip_and_supplier_pickup/update_trip_and_supplier_pickup_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/file_upload/file_upload_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/supplier_document_mapping/supplier_document_mapping_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/document_type/document_type_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_skip_reason/add_supplier_skip_reason_bloc.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +29,7 @@ class MilkRunApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final dio = Dio(
       BaseOptions(
-        baseUrl: 'https://glplkmilkrun.giplapp.in',
+        baseUrl: ApiConstants.baseUrl,
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(hours: 5),
         sendTimeout: const Duration(seconds: 30),
@@ -78,6 +79,17 @@ class MilkRunApp extends StatelessWidget {
 
           BlocProvider<GetAllPickupDropDelayReasonsBloc>(
             create: (context) => GetAllPickupDropDelayReasonsBloc(
+              context.read<ApiRepository>(),
+            ),
+          ),
+          BlocProvider<AddOrUpdatePickupDropDelayReasonMappingBloc>(
+            create: (context) => AddOrUpdatePickupDropDelayReasonMappingBloc(
+              apiRepository: context.read<ApiRepository>(),
+            ),
+          ),
+
+          BlocProvider<AddSupplierSkipReasonBloc>(
+            create: (context) => AddSupplierSkipReasonBloc(
               context.read<ApiRepository>(),
             ),
           ),

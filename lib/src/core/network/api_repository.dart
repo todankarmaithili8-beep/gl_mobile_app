@@ -1,6 +1,11 @@
 
 import 'dart:io';
+import 'package:gl_mobile_app/src/features/trip/model/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_req.dart';
 
+import 'package:gl_mobile_app/src/features/trip/model/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_rsp.dart';
+import 'package:gl_mobile_app/src/features/trip/model/supplier_skip_reason/add_supplier_skip_reason_req.dart';
+
+import 'package:gl_mobile_app/src/features/trip/model/supplier_skip_reason/add_supplier_skip_reason_rsp.dart';
 import 'package:gl_mobile_app/src/core/network/api_rest_client.dart';
 import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_rsp.dart';
@@ -148,5 +153,19 @@ class ApiRepository {
       GetAllPickupDropDelayReasonsReq request,
       ) async {
     return await _apiRestClient.getAllPickupDropDelayReasons(request);
+  }
+  // Pickup Drop Delay Reason Mapping - Add / Update
+  Future<AddOrUpdatePickupDropDelayReasonMappingRes>
+  addOrUpdatePickupDropDelayReasonMapping(
+      AddOrUpdatePickupDropDelayReasonMappingReq request,
+      ) async {
+    return await _apiRestClient.addOrUpdatePickupDropDelayReasonMapping(
+      request,
+    );
+  }
+  Future<AddSupplierSkipReasonRes> addSupplierSkipReason(
+      AddSupplierSkipReasonReq request,
+      ) async {
+    return await _apiRestClient.addSupplierSkipReason(request);
   }
 }

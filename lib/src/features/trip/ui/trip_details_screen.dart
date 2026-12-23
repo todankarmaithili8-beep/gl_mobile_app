@@ -1,15 +1,26 @@
 import 'dart:io';
+import 'package:gl_mobile_app/src/core/network/api_constants.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_skip_reason/add_supplier_skip_reason_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_skip_reason/add_supplier_skip_reason_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/supplier_skip_reason/add_supplier_skip_reason_state.dart';
+import 'package:gl_mobile_app/src/features/trip/model/supplier_skip_reason/add_supplier_skip_reason_req.dart';
+
+import 'package:gl_mobile_app/src/features/trip/bloc/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_bloc.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_event.dart';
+import 'package:gl_mobile_app/src/features/trip/bloc/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_state.dart';
+import 'package:gl_mobile_app/src/features/trip/model/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_req.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart' as file_picker;
-import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_bloc.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_event.dart';
 import 'package:gl_mobile_app/src/features/trip/bloc/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_state.dart';
 
 import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
 import 'package:gl_mobile_app/src/features/trip/ui/skip_supplier_screen.dart';
+
 import 'package:gl_mobile_app/src/core/session/session_manager.dart';
 import 'package:gl_mobile_app/src/features/trip/ui/view_supplier_details_screen.dart';
 
@@ -107,8 +118,13 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   bool _isLastActionPickup = true;
   bool _isRefreshing = false;
 
-  // Local skip state. API integration can be added later.
+// Local skip state. API integration can be added later.
   final Set<String> _skippedSupplierIds = {};
+  String? _pendingSkipSupplierId;
+
+// Delay reasons are stored separately for each supplier card.
+  final Map<String, Set<String>> _selectedDelayReasonIdsByCard = {};
+  final Map<String, Map<String, String>> _selectedDelayReasonNamesByCard = {};
 
   @override
   void initState() {
@@ -175,15 +191,32 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       return;
     }
 
-    setState(() {
-      _skippedSupplierIds.add(supplierDetailsId);
-    });
+    final sessionId = await SessionManager.getSession();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Supplier skipped successfully'),
-        backgroundColor: TripDetailsScreen.primaryBlue,
-      ),
+    if (!mounted) return;
+
+    if (sessionId == null || sessionId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Session not found. Please login again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    _pendingSkipSupplierId = supplierDetailsId;
+
+    final request = AddSupplierSkipReasonReq(
+      sTag: 'TripActivity',
+      sTimeZone: 'Asia/Kolkata',
+      suidSession: sessionId,
+      suidTripSupplierDetails: supplierDetailsId,
+      sSkipReason: reason.trim(),
+    );
+
+    context.read<AddSupplierSkipReasonBloc>().add(
+      AddSupplierSkipReasonRequested(request),
     );
   }
 
@@ -292,7 +325,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
             const SnackBar(
               content: Text(
                   'Complete at least one Pickup and one Drop before ending the trip.'
-               ),
+              ),
               backgroundColor: Colors.red,
             ),
           );
@@ -346,7 +379,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
     if (supplierDetailsId.isEmpty) return;
 
-    // Skipped supplier can still perform Pickup Start / Pickup End.
+// Skipped supplier can still perform Pickup Start / Pickup End.
 
     _pendingAction = action;
     _isLastActionPickup = supplier.bPickup == true;
@@ -423,7 +456,11 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     );
   }
 
-  Future<void> _showDelayReasonDropdown() async {
+  Future<void> _showDelayReasonDropdown(String supplierCardId) async {
+    final selectedReasonIds =
+    _selectedDelayReasonIdsByCard.putIfAbsent(supplierCardId, () => <String>{});
+    final selectedReasonNames =
+    _selectedDelayReasonNamesByCard.putIfAbsent(supplierCardId, () => <String, String>{});
     final sessionId = await SessionManager.getSession();
 
     if (!mounted) return;
@@ -453,165 +490,199 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       ),
     );
 
-    String? selectedDelayReasonId;
-    String? selectedReasonForDelay;
-    String? selectedType;
+    String searchQuery = '';
 
-    showDialog<void>(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              title: const Text('Delay Details'),
+              title: const Text('Select Delay Reasons'),
               content: SizedBox(
                 width: double.maxFinite,
-                child: BlocBuilder<
-                    GetAllPickupDropDelayReasonsBloc,
-                    GetAllPickupDropDelayReasonsState>(
-                  builder: (context, state) {
-                    if (state is GetAllPickupDropDelayReasonsLoading) {
-                      return const SizedBox(
-                        height: 60,
-                        child: Center(
-                          child: CircularProgressIndicator(),
+                height: 420,
+                child: Column(
+                  children: [
+                    TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Search delay reasons...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: searchQuery.isNotEmpty
+                            ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            setDialogState(() {
+                              searchQuery = '';
+                            });
+                          },
+                        )
+                            : null,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      );
-                    }
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                      ),
+                      onChanged: (value) {
+                        setDialogState(() {
+                          searchQuery = value;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: BlocBuilder<
+                          GetAllPickupDropDelayReasonsBloc,
+                          GetAllPickupDropDelayReasonsState>(
+                        builder: (context, state) {
+                          if (state is GetAllPickupDropDelayReasonsLoading) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
 
-                    if (state is GetAllPickupDropDelayReasonsFailure) {
-                      return Text(state.message);
-                    }
+                          if (state is GetAllPickupDropDelayReasonsFailure) {
+                            return Center(child: Text(state.message));
+                          }
 
-                    if (state is GetAllPickupDropDelayReasonsSuccess) {
-                      final reasons = state.response.data ?? [];
+                          if (state is GetAllPickupDropDelayReasonsSuccess) {
+                            final reasons = state.response.data ?? [];
+                            final delayReasonOptions = reasons.where((item) {
+                              final id = item.suidPickupDropDelayReason ?? '';
+                              final name = item.sPickupDropDelayReason ?? '';
 
-                      if (reasons.isEmpty) {
-                        return const Text('No delay reasons available');
-                      }
+                              return id.isNotEmpty &&
+                                  name.toLowerCase().contains(
+                                    searchQuery.trim().toLowerCase(),
+                                  );
+                            }).toList();
 
-                      final delayReasonOptions = reasons
-                          .where((item) =>
-                      item.suidPickupDropDelayReason?.isNotEmpty == true)
-                          .toList();
+                            if (delayReasonOptions.isEmpty) {
+                              return const Center(
+                                child: Text('No delay reasons found.'),
+                              );
+                            }
 
-                      final reasonForDelayOptions = reasons
-                          .map((item) => item.sReasonforDelay ?? '')
-                          .where((value) => value.isNotEmpty)
-                          .toSet()
-                          .toList();
+                            return ListView.builder(
+                              itemCount: delayReasonOptions.length,
+                              itemBuilder: (context, index) {
+                                final item = delayReasonOptions[index];
+                                final reasonId = item.suidPickupDropDelayReason!;
+                                final reasonName = item.sPickupDropDelayReason ?? '';
+                                final isSelected = selectedReasonIds.contains(reasonId);
 
-                      final typeOptions = reasons
-                          .map((item) => item.sType ?? '')
-                          .where((value) => value.isNotEmpty)
-                          .toSet()
-                          .toList();
-
-                      return SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Pickup / Drop Delay Reason',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                hintText: 'Select Delay Reason',
-                              ),
-                              items: delayReasonOptions.map((item) {
-                                return DropdownMenuItem<String>(
-                                  value: item.suidPickupDropDelayReason,
-                                  child: Text(
-                                    item.sPickupDropDelayReason ?? '',
-                                    overflow: TextOverflow.ellipsis,
+                                return CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  value: isSelected,
+                                  title: Text(
+                                    reasonName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
+                                  subtitle: item.sReasonforDelay?.isNotEmpty == true
+                                      ? Text(item.sReasonforDelay!)
+                                      : null,
+                                  onChanged: (checked) {
+                                    setDialogState(() {
+                                      if (checked == true) {
+                                        selectedReasonIds.add(reasonId);
+                                        selectedReasonNames[reasonId] = reasonName;
+                                      } else {
+                                        selectedReasonIds.remove(reasonId);
+                                        selectedReasonNames.remove(reasonId);
+                                      }
+                                    });
+                                  },
                                 );
-                              }).toList(),
-                              onChanged: (value) {
-                                setDialogState(() {
-                                  selectedDelayReasonId = value;
-                                });
                               },
-                            ),
+                            );
+                          }
 
-                            const SizedBox(height: 18),
-
-                            const Text(
-                              'Reason for Delay',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                hintText: 'Select Reason for Delay',
-                              ),
-                              items: reasonForDelayOptions.map((value) {
-                                return DropdownMenuItem<String>(
-                                  value: value,
-                                  child: Text(value),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                setDialogState(() {
-                                  selectedReasonForDelay = value;
-                                });
-                              },
-                            ),
-
-                            const SizedBox(height: 18),
-
-                            const Text(
-                              'Type',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                hintText: 'Select Type',
-                              ),
-                              items: typeOptions.map((value) {
-                                return DropdownMenuItem<String>(
-                                  value: value,
-                                  child: Text(value),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                setDialogState(() {
-                                  selectedType = value;
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-
-                    return const Text('Loading delay reasons...');
-                  },
+                          return const Center(
+                            child: Text('Loading delay reasons...'),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () {
-                    debugPrint('Delay Reason ID: $selectedDelayReasonId');
-                    debugPrint('Reason for Delay: $selectedReasonForDelay');
-                    debugPrint('Type: $selectedType');
-
                     Navigator.pop(dialogContext);
                   },
-                  child: const Text('Close'),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final reasonsState =
+                        context.read<GetAllPickupDropDelayReasonsBloc>().state;
+
+                    if (reasonsState is! GetAllPickupDropDelayReasonsSuccess) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Delay reasons are not loaded yet.'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    final availableReasons = reasonsState.response.data ?? [];
+                    final selectedReasons = availableReasons.where((item) {
+                      final id = item.suidPickupDropDelayReason ?? '';
+                      return selectedReasonIds.contains(id);
+                    }).map((item) {
+                      final dynamic delayReason = item;
+                      return PickupDropDelayReasonMapping(
+                        suidPickupDropDelayReason:
+                        item.suidPickupDropDelayReason ?? '',
+                        sPickupDropDelayReason:
+                        item.sPickupDropDelayReason ?? '',
+                        sReasonforDelay: item.sReasonforDelay ?? '',
+                        sType: delayReason.sType?.toString() ?? '',
+                        jType: (delayReason.jType as num?)?.toInt() ?? 0,
+                      );
+                    }).toList();
+
+                    final request =
+                    AddOrUpdatePickupDropDelayReasonMappingReq(
+                      sTag: 'TripActivity',
+                      sTimeZone: 'Asia/Kolkata',
+                      suidSession: sessionId,
+                      suidSupplierDetails: supplierCardId,
+                      liPickupDropDelayReasons: selectedReasons,
+                    );
+
+                    context
+                        .read<AddOrUpdatePickupDropDelayReasonMappingBloc>()
+                        .add(
+                      AddOrUpdatePickupDropDelayReasonMappingRequested(
+                        request,
+                      ),
+                    );
+
+                    debugPrint(
+                      'Saving delay reasons for supplier card $supplierCardId: '
+                          '${selectedReasonIds.toList()}',
+                    );
+
+                    Navigator.pop(dialogContext);
+
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  },
+                  child: Text(
+                    'Done (${selectedReasonIds.length})',
+                  ),
                 ),
               ],
             );
@@ -620,7 +691,6 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       },
     );
   }
-
 
   void _triggerRefreshWithTimeout() {
     if (!mounted) return;
@@ -646,284 +716,342 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        backgroundColor: TripDetailsScreen.pageBackground,
-        appBar: AppBar(
-            backgroundColor: TripDetailsScreen.primaryBlue,
-            foregroundColor: Colors.white,
-            title: const Text(
-              'Trip Details',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          actions: [
-            if (_isRefreshing)
-              const Padding(
-                padding: EdgeInsets.all(14),
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
+      backgroundColor: TripDetailsScreen.pageBackground,
+      appBar: AppBar(
+        backgroundColor: TripDetailsScreen.primaryBlue,
+        foregroundColor: Colors.white,
+        title: const Text(
+          'Trip Details',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        actions: [
+          if (_isRefreshing)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
                 ),
               ),
-            IconButton(
-              onPressed: _retrySupplierDetails,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refresh Pickup Status',
             ),
-          ],
-    ),
-    body: MultiBlocListener(
-    listeners: [
-    BlocListener<
-    GetTripSupplierDetailsBloc,
-    GetTripSupplierDetailsState>(
-    listener: (context, state) {
-    if (_isRefreshing &&
-    (state is GetTripSupplierDetailsSuccess ||
-    state is GetTripSupplierDetailsFailure)) {
-    setState(() {
-    _isRefreshing = false;
-    });
-    }
-    },
-    ),
-    BlocListener<
-    UpdateTripAndSupplierPickupBloc,
-    UpdateTripAndSupplierPickupState>(
-    listener: (context, state) {
-    if (state is UpdateTripAndSupplierPickupSuccess) {
-    final completedAction = _pendingAction;
-    _pendingAction = null;
+          IconButton(
+            onPressed: _retrySupplierDetails,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh Pickup Status',
+          ),
+        ],
+      ),
+      body: MultiBlocListener(
+        listeners: [
+          BlocListener<
+              AddSupplierSkipReasonBloc,
+              AddSupplierSkipReasonState>(
+            listener: (context, state) {
+              if (state is AddSupplierSkipReasonSuccess) {
+                final supplierId = _pendingSkipSupplierId;
+                _pendingSkipSupplierId = null;
 
-    final startAction = _getEnumValue(
-    widget.tripActionEnums['BIT_PICKUPSTART'],
-    );
+                if (supplierId != null && mounted) {
+                  setState(() {
+                    _skippedSupplierIds.add(supplierId);
+                  });
+                }
 
-    final endAction = _getEnumValue(
-    widget.tripActionEnums['BIT_PICKUPEND'],
-    );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Supplier Skipped Successfully'),
+                    backgroundColor: TripDetailsScreen.primaryBlue,
+                  ),
+                );
 
-    final startTrip = _getEnumValue(
-    widget.tripActionEnums['BIT_TRIPSTARTED'],
-    );
+                _retrySupplierDetails();
+              } else if (state is AddSupplierSkipReasonFailure) {
+                _pendingSkipSupplierId = null;
 
-    final endTrip = _getEnumValue(
-    widget.tripActionEnums['BIT_TRIPEND'],
-    );
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+          ),
+          BlocListener<
+              GetTripSupplierDetailsBloc,
+              GetTripSupplierDetailsState>(
+            listener: (context, state) {
+              if (_isRefreshing &&
+                  (state is GetTripSupplierDetailsSuccess ||
+                      state is GetTripSupplierDetailsFailure)) {
+                setState(() {
+                  _isRefreshing = false;
+                });
+              }
+            },
+          ),
+          BlocListener<
+              UpdateTripAndSupplierPickupBloc,
+              UpdateTripAndSupplierPickupState>(
+            listener: (context, state) {
+              if (state is UpdateTripAndSupplierPickupSuccess) {
+                final completedAction = _pendingAction;
+                _pendingAction = null;
 
-    setState(() {
-    if (completedAction == startTrip) {
-    _localIsTripStarted = true;
-    _localDtActualStart = DateTime.now();
-    } else if (completedAction == endTrip) {
-    _localIsTripStarted = true;
-    _localIsTripEnded = true;
-    _localDtActualEnd = DateTime.now();
-    }
-    });
+                final startAction = _getEnumValue(
+                  widget.tripActionEnums['BIT_PICKUPSTART'],
+                );
 
-    String message = 'Action completed successfully';
+                final endAction = _getEnumValue(
+                  widget.tripActionEnums['BIT_PICKUPEND'],
+                );
 
-    if (completedAction == startAction) {
-    message = _isLastActionPickup
-    ? 'Pickup Started Successfully'
-        : 'Drop Started Successfully';
-    } else if (completedAction == endAction) {
-    message = _isLastActionPickup
-    ? 'Pickup Ended Successfully'
-        : 'Drop Ended Successfully';
-    } else if (completedAction == startTrip) {
-    message = 'Trip Started Successfully';
-    } else if (completedAction == endTrip) {
-    message = 'Trip Ended Successfully';
-    } else {
-    message = state.response.status?.sResponseText ??
-    message;
-    }
+                final startTrip = _getEnumValue(
+                  widget.tripActionEnums['BIT_TRIPSTARTED'],
+                );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-    content: Text(message),
-    backgroundColor: TripDetailsScreen.primaryBlue,
-    ),
-    );
+                final endTrip = _getEnumValue(
+                  widget.tripActionEnums['BIT_TRIPEND'],
+                );
 
-    _triggerRefreshWithTimeout();
-    _retrySupplierDetails();
-    }
+                setState(() {
+                  if (completedAction == startTrip) {
+                    _localIsTripStarted = true;
+                    _localDtActualStart = DateTime.now();
+                  } else if (completedAction == endTrip) {
+                    _localIsTripStarted = true;
+                    _localIsTripEnded = true;
+                    _localDtActualEnd = DateTime.now();
+                  }
+                });
 
-    if (state is UpdateTripAndSupplierPickupFailure) {
-    _pendingAction = null;
+                String message = 'Action completed successfully';
 
-    ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-    content: Text(state.message),
-    backgroundColor: Colors.red,
-    ),
-    );
-    }
-    },
-    ),
-    ],
-    child: SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-    _buildTripNumberCard(),
-    const SizedBox(height: 22),
-    const Text(
-    'Trip Information',
-    style: TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.bold,
-    color: TripDetailsScreen.primaryBlue,
-    ),
-    ),
-    const SizedBox(height: 12),
-    _buildDetailCard(
-    icon: Icons.location_on_outlined,
-    title: 'Location',
-    value: widget.location,
-    ),
-    _buildDetailCard(
-    icon: Icons.access_time,
-    title: 'Estimated Start Time',
-    value: widget.startTime,
-    ),
-    _buildDetailCard(
-    icon: Icons.timer_outlined,
-    title: 'Estimated End Time',
-    value: _formatExpectedEndTime(
-    widget.dtExpectedEndTime,
-    ),
-    ),
-    _buildDetailCard(
-    icon: Icons.local_shipping_outlined,
-    title: 'Vehicle Number',
-    value: widget.vehicleNo,
-    ),
-    const SizedBox(height: 12),
-    const Text(
-    'Supplier Information',
-    style: TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.bold,
-    color: TripDetailsScreen.primaryBlue,
-    ),
-    ),
-    const SizedBox(height: 12),
-    BlocBuilder<
-    GetTripSupplierDetailsBloc,
-    GetTripSupplierDetailsState>(
-    builder: (context, state) {
-    if (state is GetTripSupplierDetailsLoading) {
-    return const Center(
-    child: Padding(
-    padding: EdgeInsets.all(20),
-    child: Text(
-    'Loading supplier details...',
-    style: TextStyle(
-    fontSize: 15,
-    color: TripDetailsScreen.primaryBlue,
-    fontWeight: FontWeight.w500,
-    ),
-    ),
-    ),
-    );
-    }
+                if (completedAction == startAction) {
+                  message = _isLastActionPickup
+                      ? 'Pickup Started Successfully'
+                      : 'Drop Started Successfully';
+                } else if (completedAction == endAction) {
+                  message = _isLastActionPickup
+                      ? 'Pickup Ended Successfully'
+                      : 'Drop Ended Successfully';
+                } else if (completedAction == startTrip) {
+                  message = 'Trip Started Successfully';
+                } else if (completedAction == endTrip) {
+                  message = 'Trip Ended Successfully';
+                } else {
+                  message = state.response.status?.sResponseText ??
+                      message;
+                }
 
-    if (state is GetTripSupplierDetailsSuccess) {
-    final suppliers = state.supplierDetails;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(message),
+                    backgroundColor: TripDetailsScreen.primaryBlue,
+                  ),
+                );
 
-    if (suppliers.isEmpty) {
-    return const Center(
-    child: Padding(
-    padding: EdgeInsets.all(20),
-    child: Text(
-    'No supplier details available',
-    style: TextStyle(
-    fontSize: 15,
-    color: Colors.black54,
-    ),
-    ),
-    ),
-    );
-    }
+                _triggerRefreshWithTimeout();
+                _retrySupplierDetails();
+              }
 
-    return Column(
-    children: List.generate(
-    suppliers.length,
-    (index) => _buildSupplierCard(
+              if (state is UpdateTripAndSupplierPickupFailure) {
+                _pendingAction = null;
 
-    suppliers[index],
-    index + 1,
-    suppliers,
-    ),
-    ),
-    );
-    }
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+          ),
+          BlocListener<
+              AddOrUpdatePickupDropDelayReasonMappingBloc,
+              AddOrUpdatePickupDropDelayReasonMappingState>(
+            listener: (context, state) {
+              if (state is AddOrUpdatePickupDropDelayReasonMappingSuccess) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      state.response.status?.sResponseText ??
+                          'Delay reasons saved successfully',
+                    ),
+                    backgroundColor: TripDetailsScreen.primaryBlue,
+                  ),
+                );
+              } else if (state is AddOrUpdatePickupDropDelayReasonMappingFailure) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+          ),
+        ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTripNumberCard(),
+              const SizedBox(height: 22),
+              const Text(
+                'Trip Information',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: TripDetailsScreen.primaryBlue,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildDetailCard(
+                icon: Icons.location_on_outlined,
+                title: 'Location',
+                value: widget.location,
+              ),
+              _buildDetailCard(
+                icon: Icons.access_time,
+                title: 'Estimated Start Time',
+                value: widget.startTime,
+              ),
+              _buildDetailCard(
+                icon: Icons.timer_outlined,
+                title: 'Estimated End Time',
+                value: _formatExpectedEndTime(
+                  widget.dtExpectedEndTime,
+                ),
+              ),
+              _buildDetailCard(
+                icon: Icons.local_shipping_outlined,
+                title: 'Vehicle Number',
+                value: widget.vehicleNo,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Supplier Information',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: TripDetailsScreen.primaryBlue,
+                ),
+              ),
+              const SizedBox(height: 12),
+              BlocBuilder<
+                  GetTripSupplierDetailsBloc,
+                  GetTripSupplierDetailsState>(
+                builder: (context, state) {
+                  if (state is GetTripSupplierDetailsLoading) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'Loading supplier details...',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: TripDetailsScreen.primaryBlue,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  if (state is GetTripSupplierDetailsSuccess) {
+                    final suppliers = state.supplierDetails;
+
+                    if (suppliers.isEmpty) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text(
+                            'No supplier details available',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      children: List.generate(
+                        suppliers.length,
+                            (index) => _buildSupplierCard(
+
+                          suppliers[index],
+                          index + 1,
+                          suppliers,
+                        ),
+                      ),
+                    );
+                  }
 
 
-    if (state is GetTripSupplierDetailsFailure) {
-    return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(12),
-    border: Border.all(
-    color: Colors.red.shade200,
-    ),
-    ),
-    child: Column(
-    children: [
-    const Icon(
-    Icons.error_outline,
-    color: Colors.red,
-    size: 35,
-    ),
-    const SizedBox(height: 8),
-    const Text(
-    'Unable to load supplier details',
-    style: TextStyle(
-    fontWeight: FontWeight.bold,
-    fontSize: 16,
-    ),
-    ),
-    const SizedBox(height: 5),
-    Text(
-    state.message,
-    textAlign: TextAlign.center,
-    style: const TextStyle(
-    color: Colors.black54,
-    ),
-    ),
-    const SizedBox(height: 12),
-    ElevatedButton(
-    onPressed: _retrySupplierDetails,
-    child: const Text('Retry'),
-    ),
-    ],
-    ),
-    );
-    }
+                  if (state is GetTripSupplierDetailsFailure) {
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.red.shade200,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            color: Colors.red,
+                            size: 35,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Unable to load supplier details',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            state.message,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.black54,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: _retrySupplierDetails,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
 
-    return const Center(
-    child: Text('Supplier details not loaded'),
-    );
-    },
-    ),
-    const SizedBox(height: 20),
-    ],
-    ),
-    ),
-    ),
+                  return const Center(
+                    child: Text('Supplier details not loaded'),
+                  );
+                },
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1181,7 +1309,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Supplier name + compact Skip button in top-right.
+// Supplier name + compact Skip button in top-right.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1222,7 +1350,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                       const SizedBox(height: 6),
                       InkWell(
 
-                        onTap: _showDelayReasonDropdown,
+                        onTap: () => _showDelayReasonDropdown(supplierDetailsId),
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(

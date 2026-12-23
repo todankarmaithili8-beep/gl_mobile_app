@@ -5,11 +5,14 @@ import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/pickup_drop_delay_reasons/get_all_pickup_drop_delay_reasons_rsp.dart';
-
+import 'package:gl_mobile_app/src/features/trip/model/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_rsp.dart';
+import 'package:gl_mobile_app/src/features/trip/model/add_update_pickup_drop_delay_reason/add_update_pickup_drop_delay_reason_mapping_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/authenticate/authenticate_rsp.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/login/login_req.dart';
 import 'package:gl_mobile_app/src/features/authentication/model/login/login_rsp.dart';
+import 'package:gl_mobile_app/src/features/trip/model/supplier_skip_reason/add_supplier_skip_reason_req.dart';
+import 'package:gl_mobile_app/src/features/trip/model/supplier_skip_reason/add_supplier_skip_reason_rsp.dart';
 
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_req.dart';
 import 'package:gl_mobile_app/src/features/trip/model/document_type/get_all_document_type_rsp.dart';
@@ -119,5 +122,16 @@ abstract class ApiRestClient {
   Future<GetAllPickupDropDelayReasonsRsp>
   getAllPickupDropDelayReasons(
       @Body() GetAllPickupDropDelayReasonsReq request,
+      );
+  // Add / Update Pickup Drop Delay Reason Mapping
+  @POST('/gl/api/Reason/AddOrUpdatePickupDropDelayReasonMapping')
+  Future<AddOrUpdatePickupDropDelayReasonMappingRes>
+  addOrUpdatePickupDropDelayReasonMapping(
+      @Body() AddOrUpdatePickupDropDelayReasonMappingReq request,
+      );
+
+  @POST('/gl/api/Trip/AddSupplierSkipReason')
+  Future<AddSupplierSkipReasonRes> addSupplierSkipReason(
+      @Body() AddSupplierSkipReasonReq request,
       );
 }
