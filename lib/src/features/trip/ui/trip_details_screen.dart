@@ -1174,9 +1174,10 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     final int supplierPickupStatus =
         int.tryParse(supplier.jSupplierPickupstatus?.toString() ?? '0') ?? 0;
 
-    final bool isDelayed = supplierPickupStatus == 32;
-    final isPickup = supplier.bPickup == true;
+// Delayed Completed bit
+    final bool isDelayedCompleted = supplierPickupStatus == 32;
 
+    final isPickup = supplier.bPickup == true;
 
     final supplierDetailsId =
         supplier.suidTripSupplierDetails?.trim() ?? '';
@@ -1346,7 +1347,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                         color: Colors.black54,
                       ),
                     ),
-                    if (isDelayed) ...[
+                    if (isDelayedCompleted) ...[
                       const SizedBox(height: 6),
                       InkWell(
 
